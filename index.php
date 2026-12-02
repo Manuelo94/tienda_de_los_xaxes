@@ -1,10 +1,12 @@
 <?php
+session_start();
+
 // 1. Incluir el archivo de conexión
 require_once 'conexion.php';
-$pagina = isset($_GET['p']) ?$_GET['p'] : null;
+$pagina = isset($_GET['p']) ? $_GET['p'] : null;
 
 // 2. Realizar la consulta a la tabla de productos
-$resultado =$conexion->query("SELECT id, referencia, nombre, precio, precio_rebajado, descripcion, valoracion FROM productos");
+$resultado = $conexion->query("SELECT id, referencia, nombre, precio, precio_rebajado, descripcion, valoracion FROM productos");
 
 // 3. Comprobar que no haya errores en la consulta
 if (!$resultado) {
@@ -12,7 +14,7 @@ if (!$resultado) {
 }
 
 // 4. Guardar todos los productos en un array asociativo
-$productos =$resultado->fetch_all(MYSQLI_ASSOC);
+$productos = $resultado->fetch_all(MYSQLI_ASSOC);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -40,12 +42,30 @@ $productos =$resultado->fetch_all(MYSQLI_ASSOC);
                         <li class="nav-item"><a class="nav-link active" aria-current="page" href="index.php">Inicio</a></li>
                         <li class="nav-item"><a class="nav-link" href="index.php?p=sobre-nosotros">Sobre nosotros</a></li>
                     </ul>
-                    <div class="d-flex">
+                    <div class="d-flex align-items-center">
+                        <!-- Carrito -->
                         <a href="index.php?p=carrito" class="btn btn-outline-dark">
                             <i class="bi-cart-fill me-1"></i>
                             Carrito
                             <span id="cart-count" class="badge bg-dark text-white ms-1 rounded-pill">0</span>
                         </a>
+
+                        <!-- Acceso de usuarios / Sesión iniciada -->
+                        <?php if (isset($_SESSION['user_id'])): ?>
+                            <span class="small text-muted d-none d-lg-inline ms-3">
+                                <i class="bi bi-person-check-fill me-1"></i><?php echo htmlspecialchars($_SESSION['user_email']); ?>
+                            </span>
+                            <a href="logout.php" class="btn btn-dark btn-sm ms-2" title="Cerrar sesión">
+                                Salir
+                            </a>
+                        <?php else: ?>
+                            <button type="button" class="btn btn-dark ms-2" data-bs-toggle="modal" data-bs-target="#authModal">
+                                <i class="bi bi-person me-1"></i>
+                                <span class="d-none d-sm-inline">Iniciar sesión</span>
+                            </button>
+                        <?php endif; ?>
+
+                        <!-- Acceso al panel de administración -->
                         <a href="index.php?p=admin" class="btn btn-outline-secondary ms-2" title="Administración de productos">
                             <i class="bi bi-gear"></i>
                             <span class="d-none d-sm-inline">Admin</span>
@@ -54,6 +74,16 @@ $productos =$resultado->fetch_all(MYSQLI_ASSOC);
                 </div>
             </div>
         </nav>
+
+        <!-- Aviso tras registrarse correctamente -->
+        <?php if (isset($_GET['registro']) && $_GET['registro'] === 'ok'): ?>
+            <div class="container mt-3">
+                <div class="alert alert-success alert-dismissible fade show py-2 small mb-0" role="alert">
+                    ¡Cuenta creada con éxito! Has iniciado sesión como <strong><?php echo htmlspecialchars($_SESSION['user_email'] ?? ''); ?></strong>.
+                    <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <!-- CONTENIDO CENTRAL DINÁMICO -->
         <?php
@@ -91,9 +121,14 @@ $productos =$resultado->fetch_all(MYSQLI_ASSOC);
                 break;
 
             case "admin":
-                // Panel de administración: ?edit=ID carga un producto en el formulario
-                $edit = isset($_GET['edit']) ? (int) $_GET['edit'] : 0;
-                include 'admin-products.php';
+                // Si no hay sesión de administrador, muestra el login exclusivo de admin
+                if (!isset($_SESSION['user_id']) || ($_SESSION['user_rol'] ?? '') !== 'admin') {
+                    include 'admin-login.php';
+                } else {
+                    // Panel de administración: ?edit=ID carga un producto en el formulario
+                    $edit = isset($_GET['edit']) ? (int) $_GET['edit'] : 0;
+                    include 'admin-products.php';
+                }
                 break;
 
             case "pedido-completado":
@@ -115,85 +150,177 @@ $productos =$resultado->fetch_all(MYSQLI_ASSOC);
         ?>
 
         <!-- Footer Completo E-commerce -->
-<footer class="bg-dark text-white pt-5 pb-4 mt-5">
-    <div class="container text-center text-md-start">
-        <div class="row text-center text-md-start">
+        <footer class="bg-dark text-white pt-5 pb-4 mt-5">
+            <div class="container text-center text-md-start">
+                <div class="row text-center text-md-start">
 
-            <!-- Columna 1: Marca y descripción -->
-            <div class="col-md-3 col-lg-3 col-xl-3 mx-auto mt-3">
-                <h5 class="text-uppercase mb-4 fw-bold text-warning">Los Xaxes</h5>
-                <p class="text-white-50 small">
-                    Tu tienda urbana de referencia. Moda, accesorios y colecciones exclusivas fabricadas con los mejores materiales. Diseñado para destacar en cada momento.
-                </p>
-                <div class="d-flex justify-content-center justify-content-md-start gap-3 mt-3">
-                    <a href="#!" class="text-white text-decoration-none fs-5"><i class="bi bi-instagram"></i></a>
-                    <a href="#!" class="text-white text-decoration-none fs-5"><i class="bi bi-tiktok"></i></a>
-                    <a href="#!" class="text-white text-decoration-none fs-5"><i class="bi bi-twitter-x"></i></a>
-                    <a href="#!" class="text-white text-decoration-none fs-5"><i class="bi bi-facebook"></i></a>
+                    <!-- Columna 1: Marca y descripción -->
+                    <div class="col-md-3 col-lg-3 col-xl-3 mx-auto mt-3">
+                        <h5 class="text-uppercase mb-4 fw-bold text-warning">Los Xaxes</h5>
+                        <p class="text-white-50 small">
+                            Tu tienda urbana de referencia. Moda, accesorios y colecciones exclusivas fabricadas con los mejores materiales. Diseñado para destacar en cada momento.
+                        </p>
+                        <div class="d-flex justify-content-center justify-content-md-start gap-3 mt-3">
+                            <a href="#!" class="text-white text-decoration-none fs-5"><i class="bi bi-instagram"></i></a>
+                            <a href="#!" class="text-white text-decoration-none fs-5"><i class="bi bi-tiktok"></i></a>
+                            <a href="#!" class="text-white text-decoration-none fs-5"><i class="bi bi-twitter-x"></i></a>
+                            <a href="#!" class="text-white text-decoration-none fs-5"><i class="bi bi-facebook"></i></a>
+                        </div>
+                    </div>
+
+                    <!-- Columna 2: Enlaces rápidos -->
+                    <div class="col-md-2 col-lg-2 col-xl-2 mx-auto mt-3">
+                        <h6 class="text-uppercase mb-4 fw-bold text-white">Navegación</h6>
+                        <p><a href="index.php" class="text-white-50 text-decoration-none small">Inicio</a></p>
+                        <p><a href="index.php?p=tienda" class="text-white-50 text-decoration-none small">Catálogo Completo</a></p>
+                        <p><a href="index.php?p=sobre-nosotros" class="text-white-50 text-decoration-none small">Sobre Nosotros</a></p>
+                        <p><a href="#!" class="text-white-50 text-decoration-none small">Novedades</a></p>
+                    </div>
+
+                    <!-- Columna 3: Atención al cliente -->
+                    <div class="col-md-3 col-lg-2 col-xl-2 mx-auto mt-3">
+                        <h6 class="text-uppercase mb-4 fw-bold text-white">Ayuda y Soporte</h6>
+                        <p><a href="#!" class="text-white-50 text-decoration-none small">Envíos y Entregas</a></p>
+                        <p><a href="#!" class="text-white-50 text-decoration-none small">Devoluciones y Garantía</a></p>
+                        <p><a href="#!" class="text-white-50 text-decoration-none small">Guía de Tallas</a></p>
+                        <p><a href="#!" class="text-white-50 text-decoration-none small">Preguntas Frecuentes (FAQ)</a></p>
+                    </div>
+
+                    <!-- Columna 4: Información de contacto -->
+                    <div class="col-md-4 col-lg-3 col-xl-3 mx-auto mt-3">
+                        <h6 class="text-uppercase mb-4 fw-bold text-white">Contacto</h6>
+                        <p class="text-white-50 small mb-2"><i class="bi bi-geo-alt-fill text-warning me-2"></i> Calle Gran Vía 28, Madrid, España</p>
+                        <p class="text-white-50 small mb-2"><i class="bi bi-envelope-fill text-warning me-2"></i> soporte@losxaxes.local</p>
+                    </div>
+
+                </div>
+
+                <hr class="my-4 border-secondary opacity-50">
+
+                <!-- Fila inferior: Copyright, métodos de pago y enlaces legales -->
+                <div class="row align-items-center">
+                    <div class="col-md-7 col-lg-8 text-center text-md-start">
+                        <p class="text-white-50 small mb-1">
+                            &copy; <?= date('Y'); ?> <strong>Tienda de los Xaxes</strong>. Todos los derechos reservados.
+                        </p>
+                        <div class="small">
+                            <a href="#!" class="text-white-50 text-decoration-none me-3">Aviso Legal</a>
+                            <a href="#!" class="text-white-50 text-decoration-none me-3">Política de Privacidad</a>
+                            <a href="#!" class="text-white-50 text-decoration-none">Política de Cookies</a>
+                        </div>
+                    </div>
+
+                    <!-- Métodos de pago aceptados -->
+                    <div class="col-md-5 col-lg-4 text-center text-md-end mt-3 mt-md-0">
+                        <span class="text-white-50 small me-2 d-block d-sm-inline mb-2 mb-sm-0">Pagos 100% seguros:</span>
+                        <span class="fs-4 text-white-50">
+                            <i class="bi bi-credit-card-2-front me-2" title="Tarjeta"></i>
+                            <i class="bi bi-paypal me-2" title="PayPal"></i>
+                            <i class="bi bi-shield-check me-2" title="Pago Seguro"></i>
+                            <i class="bi bi-phone" title="Bizum / Móvil"></i>
+                        </span>
+                    </div>
                 </div>
             </div>
+        </footer>
 
-            <!-- Columna 2: Enlaces rápidos -->
-            <div class="col-md-2 col-lg-2 col-xl-2 mx-auto mt-3">
-                <h6 class="text-uppercase mb-4 fw-bold text-white">Navegación</h6>
-                <p><a href="index.php" class="text-white-50 text-decoration-none small">Inicio</a></p>
-                <p><a href="index.php?p=tienda" class="text-white-50 text-decoration-none small">Catálogo Completo</a></p>
-                <p><a href="index.php?p=sobre-nosotros" class="text-white-50 text-decoration-none small">Sobre Nosotros</a></p>
-                <p><a href="#!" class="text-white-50 text-decoration-none small">Novedades</a></p>
-            </div>
+        <!-- MODAL DE INICIO DE SESIÓN Y REGISTRO (CLIENTES) -->
+        <?php if (!isset($_SESSION['user_id'])): ?>
+        <?php
+            $mensajesError = [
+                'credenciales'    => 'Correo o contraseña incorrectos.',
+                'datos_invalidos' => 'Introduce un correo válido y una contraseña de al menos 6 caracteres.',
+                'no_coinciden'    => 'Las contraseñas no coinciden.',
+                'email_duplicado' => 'Ese correo electrónico ya está registrado.',
+                'servidor'        => 'Error en el servidor al crear la cuenta.'
+            ];
+            $errorCodigo = $_GET['auth_error'] ?? null;
+            $mensajeAlerta = $errorCodigo ? ($mensajesError[$errorCodigo] ?? 'Ha ocurrido un error.') : null;
+            $tabActiva = ($_GET['tab'] ?? 'login') === 'register' ? 'register' : 'login';
+        ?>
+        <div class="modal fade" id="authModal" tabindex="-1" aria-labelledby="authModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold" id="authModalLabel">Mi cuenta</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <ul class="nav nav-tabs nav-fill mb-3" id="authTabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link <?php echo $tabActiva === 'login' ? 'active' : ''; ?> fw-semibold"
+                                        id="login-tab" data-bs-toggle="tab" data-bs-target="#login-pane" type="button" role="tab">
+                                    Iniciar sesión
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link <?php echo $tabActiva === 'register' ? 'active' : ''; ?> fw-semibold"
+                                        id="register-tab" data-bs-toggle="tab" data-bs-target="#register-pane" type="button" role="tab">
+                                    Registrarse
+                                </button>
+                            </li>
+                        </ul>
 
-            <!-- Columna 3: Atención al cliente -->
-            <div class="col-md-3 col-lg-2 col-xl-2 mx-auto mt-3">
-                <h6 class="text-uppercase mb-4 fw-bold text-white">Ayuda y Soporte</h6>
-                <p><a href="#!" class="text-white-50 text-decoration-none small">Envíos y Entregas</a></p>
-                <p><a href="#!" class="text-white-50 text-decoration-none small">Devoluciones y Garantía</a></p>
-                <p><a href="#!" class="text-white-50 text-decoration-none small">Guía de Tallas</a></p>
-                <p><a href="#!" class="text-white-50 text-decoration-none small">Preguntas Frecuentes (FAQ)</a></p>
-            </div>
+                        <?php if ($mensajeAlerta): ?>
+                            <div class="alert alert-danger py-2 small" role="alert">
+                                <?php echo htmlspecialchars($mensajeAlerta); ?>
+                            </div>
+                        <?php endif; ?>
 
-            <!-- Columna 4: Información de contacto -->
-            <div class="col-md-4 col-lg-3 col-xl-3 mx-auto mt-3">
-                <h6 class="text-uppercase mb-4 fw-bold text-white">Contacto</h6>
-                <p class="text-white-50 small mb-2"><i class="bi bi-geo-alt-fill text-warning me-2"></i> Calle Gran Vía 28, Madrid, España</p>
-                <p class="text-white-50 small mb-2"><i class="bi bi-envelope-fill text-warning me-2"></i> soporte@losxaxes.local</p>
-             
-            </div>
+                        <div class="tab-content" id="authTabsContent">
+                            <!-- Pestaña: Iniciar sesión -->
+                            <div class="tab-pane fade <?php echo $tabActiva === 'login' ? 'show active' : ''; ?>" id="login-pane" role="tabpanel">
+                                <form method="POST" action="login.php">
+                                    <div class="mb-3">
+                                        <label for="login-email" class="form-label">Correo electrónico</label>
+                                        <input type="email" class="form-control" id="login-email" name="email" required autocomplete="email">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="login-password" class="form-label">Contraseña</label>
+                                        <input type="password" class="form-control" id="login-password" name="password" required autocomplete="current-password">
+                                    </div>
+                                    <button type="submit" class="btn btn-dark w-100">Entrar</button>
+                                </form>
+                            </div>
 
-        </div>
-
-        <hr class="my-4 border-secondary opacity-50">
-
-        <!-- Fila inferior: Copyright, métodos de pago y enlaces legales -->
-        <div class="row align-items-center">
-            
-            <div class="col-md-7 col-lg-8 text-center text-md-start">
-                <p class="text-white-50 small mb-1">
-                    &copy; <?= date('Y'); ?> <strong>Tienda de los Xaxes</strong>. Todos los derechos reservados.
-                </p>
-                <div class="small">
-                    <a href="#!" class="text-white-50 text-decoration-none me-3">Aviso Legal</a>
-                    <a href="#!" class="text-white-50 text-decoration-none me-3">Política de Privacidad</a>
-                    <a href="#!" class="text-white-50 text-decoration-none">Política de Cookies</a>
+                            <!-- Pestaña: Registro -->
+                            <div class="tab-pane fade <?php echo $tabActiva === 'register' ? 'show active' : ''; ?>" id="register-pane" role="tabpanel">
+                                <form method="POST" action="register.php">
+                                    <div class="mb-3">
+                                        <label for="reg-email" class="form-label">Correo electrónico</label>
+                                        <input type="email" class="form-control" id="reg-email" name="email" required autocomplete="email">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="reg-password" class="form-label">Contraseña (mín. 6 caracteres)</label>
+                                        <input type="password" class="form-control" id="reg-password" name="password" minlength="6" required autocomplete="new-password">
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="reg-password-confirm" class="form-label">Repetir contraseña</label>
+                                        <input type="password" class="form-control" id="reg-password-confirm" name="password_confirm" minlength="6" required autocomplete="new-password">
+                                    </div>
+                                    <button type="submit" class="btn btn-dark w-100">Crear cuenta</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
-
-            <!-- Métodos de pago aceptados -->
-            <div class="col-md-5 col-lg-4 text-center text-md-end mt-3 mt-md-0">
-                <span class="text-white-50 small me-2 d-block d-sm-inline mb-2 mb-sm-0">Pagos 100% seguros:</span>
-                <span class="fs-4 text-white-50">
-                    <i class="bi bi-credit-card-2-front me-2" title="Tarjeta"></i>
-                    <i class="bi bi-paypal me-2" title="PayPal"></i>
-                    <i class="bi bi-shield-check me-2" title="Pago Seguro"></i>
-                    <i class="bi bi-phone" title="Bizum / Móvil"></i>
-                </span>
-            </div>
-
         </div>
-    </div>
-</footer>
+        <?php endif; ?>
 
         <!-- Bootstrap JS y Scripts -->
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
         <script src="js/scripts.js"></script>
+
+        <?php if (!isset($_SESSION['user_id'])): ?>
+        <script>
+            if (new URLSearchParams(window.location.search).has("auth_error")) {
+                const modalEl = document.getElementById("authModal");
+                if (modalEl && typeof bootstrap !== "undefined") {
+                    new bootstrap.Modal(modalEl).show();
+                }
+            }
+        </script>
+        <?php endif; ?>
     </body>
 </html>
