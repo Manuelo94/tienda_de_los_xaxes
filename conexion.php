@@ -1,9 +1,10 @@
-<!--
+<?php
+/*
   Version   : 1.0
   Autor     : Gabriel S.
   Fecha     : 05 Octubre 2026
--->
-<?php
+*/
+
 // Archivo de conexión a la base de datos, usando MySQLi (PHP 7+)
 
 // 1. Definir las credenciales de la base de datos

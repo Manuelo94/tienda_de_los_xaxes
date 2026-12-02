@@ -46,6 +46,10 @@ $productos =$resultado->fetch_all(MYSQLI_ASSOC);
                             Carrito
                             <span id="cart-count" class="badge bg-dark text-white ms-1 rounded-pill">0</span>
                         </a>
+                        <a href="index.php?p=admin" class="btn btn-outline-secondary ms-2" title="Administración de productos">
+                            <i class="bi bi-gear"></i>
+                            <span class="d-none d-sm-inline">Admin</span>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -84,6 +88,12 @@ $productos =$resultado->fetch_all(MYSQLI_ASSOC);
 
             case "checkout":
                 include 'checkout-section.php';
+                break;
+
+            case "admin":
+                // Panel de administración: ?edit=ID carga un producto en el formulario
+                $edit = isset($_GET['edit']) ? (int) $_GET['edit'] : 0;
+                include 'admin-products.php';
                 break;
 
             case "pedido-completado":
