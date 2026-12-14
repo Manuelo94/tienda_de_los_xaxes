@@ -1,10 +1,14 @@
-<?php
+﻿<?php
 session_start();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = filter_var(trim($_POST['email'] ?? ''), FILTER_SANITIZE_EMAIL);
     $password = $_POST['password'] ?? '';
     $passwordConfirm = $_POST['password_confirm'] ?? '';
+    $nombre = trim((string)($_POST['nombre'] ?? ''));
+    if ($nombre === '') {
+        $nombre = strstr($email, '@', true) ?: 'Cliente';
+    }
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
         header("Location: index.php?auth_error=datos_invalidos&tab=register");
@@ -21,8 +25,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_once 'conexion.php';
 
     try {
-        $stmt = $conexion->prepare("INSERT INTO usuarios (email, password, rol) VALUES (?, ?, 'cliente')");
-        $stmt->bind_param("ss", $email, $passwordHash);
+        $stmt = $conexion->prepare("INSERT INTO usuarios (nombre, email, password, rol) VALUES (?, ?, ?, 'cliente')");
+        if (!$stmt) {
+            throw new Exception('prepare');
+        }
+        $stmt->bind_param("sss", $nombre, $email, $passwordHash);
 
         if ($stmt->execute()) {
             session_regenerate_id(true);
@@ -33,14 +40,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             header("Location: index.php?registro=ok");
             exit;
-        } else {
-            $codigoError = ($conexion->errno === 1062) ? 'email_duplicado' : 'servidor';
-            $stmt->close();
-            header("Location: index.php?auth_error=$codigoError&tab=register");
-            exit;
         }
+
+        $codigoError = ($conexion->errno === 1062) ? 'email_duplicado' : 'servidor';
+        $stmt->close();
+        header("Location: index.php?auth_error=$codigoError&tab=register");
+        exit;
     } catch (Exception $e) {
-        $codigoError = ($e->getCode() === 1062) ? 'email_duplicado' : 'servidor';
+        $codigoError = ($conexion->errno === 1062 || $e->getCode() === 1062) ? 'email_duplicado' : 'servidor';
         header("Location: index.php?auth_error=$codigoError&tab=register");
         exit;
     }

@@ -1,8 +1,30 @@
-<?php
+﻿<?php
 session_start();
 
 // Conexión a la base de datos
 require_once 'conexion.php';
+
+// ===== Preferencia de tema (cookie) =====
+$tema = (isset($_COOKIE['tema_tienda']) && $_COOKIE['tema_tienda'] === 'oscuro') ? 'oscuro' : 'claro';
+if (isset($_GET['tema'])) {
+    $nuevoTema = ($_GET['tema'] === 'oscuro') ? 'oscuro' : (($_GET['tema'] === 'claro') ? 'claro' : null);
+    if ($nuevoTema !== null) {
+        setcookie('tema_tienda', $nuevoTema, time() + (60 * 60 * 24 * 30), '/');
+        $_COOKIE['tema_tienda'] = $nuevoTema;
+        $tema = $nuevoTema;
+
+        $redirParams = $_GET;
+        unset($redirParams['tema']);
+        $destino = 'index.php' . (!empty($redirParams) ? ('?' . http_build_query($redirParams)) : '');
+        header('Location: ' . $destino);
+        exit;
+    }
+}
+
+$temaParams = $_GET;
+$temaParams['tema'] = ($tema === 'oscuro') ? 'claro' : 'oscuro';
+$toggleTemaUrl = 'index.php?' . http_build_query($temaParams);
+
 $pagina = isset($_GET['p']) ? $_GET['p'] : null;
 ?>
 <!DOCTYPE html>
@@ -18,9 +40,9 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
         <!-- Core theme CSS-->
         <link href="css/styles.css" rel="stylesheet" />
     </head>
-    <body>
+    <body class="theme-<?= htmlspecialchars($tema) ?>">
         <!-- Navigation-->
-        <nav class="navbar navbar-expand-lg navbar-light bg-light">
+        <nav class="navbar navbar-expand-lg <?= $tema === 'oscuro' ? 'navbar-dark bg-dark' : 'navbar-light bg-light' ?>">
             <div class="container px-4 px-lg-5">
                 <a class="navbar-brand fw-bold" href="index.php">TIENDA DE LOS XAXES</a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
@@ -31,31 +53,37 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                         <li class="nav-item"><a class="nav-link active" aria-current="page" href="index.php">Inicio</a></li>
                         <li class="nav-item"><a class="nav-link" href="index.php?p=sobre-nosotros">Sobre nosotros</a></li>
                     </ul>
-                    <div class="d-flex align-items-center">
+                    <div class="d-flex align-items-center gap-2">
+                        <!-- Preferencia de tema (cookie) -->
+                        <a href="<?= htmlspecialchars($toggleTemaUrl) ?>" class="btn <?= $tema === 'oscuro' ? 'btn-outline-light' : 'btn-outline-secondary' ?>" title="Cambiar tema">
+                            <i class="bi <?= $tema === 'oscuro' ? 'bi-sun-fill' : 'bi-moon-stars-fill' ?>"></i>
+                            <span class="d-none d-sm-inline"><?= $tema === 'oscuro' ? 'Modo claro' : 'Modo oscuro' ?></span>
+                        </a>
+
                         <!-- Carrito -->
-                        <a href="index.php?p=carrito" class="btn btn-outline-dark">
+                        <a href="index.php?p=carrito" class="btn <?= $tema === 'oscuro' ? 'btn-outline-light' : 'btn-outline-dark' ?>">
                             <i class="bi-cart-fill me-1"></i>
                             Carrito
-                            <span id="cart-count" class="badge bg-dark text-white ms-1 rounded-pill">0</span>
+                            <span id="cart-count" class="badge <?= $tema === 'oscuro' ? 'bg-light text-dark' : 'bg-dark text-white' ?> ms-1 rounded-pill">0</span>
                         </a>
 
                         <!-- Acceso de usuarios / Sesión iniciada -->
                         <?php if (isset($_SESSION['user_id'])): ?>
-                            <span class="small text-muted d-none d-lg-inline ms-3">
+                            <span class="small <?= $tema === 'oscuro' ? 'text-light' : 'text-muted' ?> d-none d-lg-inline ms-2">
                                 <i class="bi bi-person-check-fill me-1"></i><?php echo htmlspecialchars($_SESSION['user_email']); ?>
                             </span>
-                            <a href="logout.php" class="btn btn-dark btn-sm ms-2" title="Cerrar sesión">
+                            <a href="logout.php" class="btn <?= $tema === 'oscuro' ? 'btn-light' : 'btn-dark' ?> btn-sm" title="Cerrar sesión">
                                 Salir
                             </a>
                         <?php else: ?>
-                            <button type="button" class="btn btn-dark ms-2" data-bs-toggle="modal" data-bs-target="#authModal">
+                            <button type="button" class="btn <?= $tema === 'oscuro' ? 'btn-light' : 'btn-dark' ?>" data-bs-toggle="modal" data-bs-target="#authModal">
                                 <i class="bi bi-person me-1"></i>
                                 <span class="d-none d-sm-inline">Iniciar sesión</span>
                             </button>
                         <?php endif; ?>
 
                         <!-- Acceso al panel de administración -->
-                        <a href="index.php?p=admin" class="btn btn-outline-secondary ms-2" title="Administración de productos">
+                        <a href="index.php?p=admin" class="btn <?= $tema === 'oscuro' ? 'btn-outline-light' : 'btn-outline-secondary' ?>" title="Administración de productos">
                             <i class="bi bi-gear"></i>
                             <span class="d-none d-sm-inline">Admin</span>
                         </a>
@@ -121,14 +149,67 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                 break;
 
             case "pedido-completado":
-                echo '<div class="container py-5 text-center my-5">';
-                echo '    <div class="alert alert-success d-inline-block p-5 shadow-sm rounded-4">';
-                echo '        <div class="text-success mb-3"><i class="bi bi-patch-check-fill" style="font-size: 4rem;"></i></div>';
-                echo '        <h1 class="fw-bolder mb-3">¡Pedido completado con éxito!</h1>';
-                echo '        <p class="lead mb-4 text-muted">Hemos registrado tu compra y te hemos enviado el comprobante a tu correo electrónico.</p>';
-                echo '        <p class="small text-secondary mb-4">Número de seguimiento: <strong>#XAX-' . rand(10000, 99999) . '</strong></p>';
-                echo '        <a class="btn btn-dark btn-lg px-4" href="index.php">Volver a la tienda</a>';
+                $pedidoId = isset($_GET['pedido']) ? (int) $_GET['pedido'] : 0;
+                $pedidoResumen = null;
+                $pedidoLineas = [];
+                if ($pedidoId > 0 && isset($_SESSION['user_id'])) {
+                    $esAdmin = (($_SESSION['user_rol'] ?? '') === 'admin');
+                    if ($esAdmin) {
+                        $stmtPed = $conexion->prepare("SELECT p.*, u.email AS cliente_email FROM pedidos p LEFT JOIN usuarios u ON u.id = p.cliente_id WHERE p.id = ? LIMIT 1");
+                        if ($stmtPed) { $stmtPed->bind_param('i', $pedidoId); }
+                    } else {
+                        $uid = (int) $_SESSION['user_id'];
+                        $stmtPed = $conexion->prepare("SELECT p.*, u.email AS cliente_email FROM pedidos p LEFT JOIN usuarios u ON u.id = p.cliente_id WHERE p.id = ? AND p.cliente_id = ? LIMIT 1");
+                        if ($stmtPed) { $stmtPed->bind_param('ii', $pedidoId, $uid); }
+                    }
+                    if (!empty($stmtPed)) {
+                        $stmtPed->execute();
+                        $pedidoResumen = $stmtPed->get_result()->fetch_assoc() ?: null;
+                        $stmtPed->close();
+                    }
+                    if ($pedidoResumen) {
+                        $stmtLin = $conexion->prepare("SELECT nombre_producto, talla, cantidad, precio_unitario, subtotal FROM lineas_pedido WHERE pedido_id = ? ORDER BY id ASC");
+                        if ($stmtLin) {
+                            $stmtLin->bind_param('i', $pedidoId);
+                            $stmtLin->execute();
+                            $resLin = $stmtLin->get_result();
+                            $pedidoLineas = $resLin ? $resLin->fetch_all(MYSQLI_ASSOC) : [];
+                            $stmtLin->close();
+                        }
+                    }
+                }
+                echo '<div class="container py-5 my-4">';
+                echo '  <div class="card border-0 shadow-sm p-4 p-md-5">';
+                echo '    <div class="text-center mb-4">';
+                echo '      <div class="text-success mb-3"><i class="bi bi-patch-check-fill" style="font-size: 4rem;"></i></div>';
+                echo '      <h1 class="fw-bolder mb-2">¡Pedido completado con éxito!</h1>';
+                echo '      <p class="lead text-muted mb-0">Tu compra se ha registrado correctamente (pago simulado).</p>';
                 echo '    </div>';
+                if ($pedidoResumen) {
+                    echo '    <div class="row g-3 mb-4">';
+                    echo '      <div class="col-md-4"><div class="border rounded p-3 h-100"><div class="small text-muted">Nº pedido</div><div class="fw-bold fs-5">#' . (int)$pedidoResumen['id'] . '</div></div></div>';
+                    echo '      <div class="col-md-4"><div class="border rounded p-3 h-100"><div class="small text-muted">Estado</div><div class="fw-bold">' . htmlspecialchars($pedidoResumen['estado']) . '</div></div></div>';
+                    echo '      <div class="col-md-4"><div class="border rounded p-3 h-100"><div class="small text-muted">Total</div><div class="fw-bold fs-5 text-danger">' . number_format((float)$pedidoResumen['total'], 2) . ' €</div></div></div>';
+                    echo '    </div>';
+                    echo '    <div class="mb-3 small text-muted">Cliente: ' . htmlspecialchars($pedidoResumen['cliente_email'] ?? '') . ' | Método de pago: ' . htmlspecialchars($pedidoResumen['metodo_pago']) . '</div>';
+                    echo '    <div class="table-responsive">';
+                    echo '      <table class="table align-middle"><thead><tr><th>Producto</th><th>Talla</th><th class="text-center">Cantidad</th><th class="text-end">Precio</th><th class="text-end">Subtotal</th></tr></thead><tbody>';
+                    foreach ($pedidoLineas as $ln) {
+                        echo '<tr>';
+                        echo '<td>' . htmlspecialchars($ln['nombre_producto']) . '</td>';
+                        echo '<td>' . htmlspecialchars($ln['talla']) . '</td>';
+                        echo '<td class="text-center">' . (int)$ln['cantidad'] . '</td>';
+                        echo '<td class="text-end">' . number_format((float)$ln['precio_unitario'], 2) . ' €</td>';
+                        echo '<td class="text-end fw-semibold">' . number_format((float)$ln['subtotal'], 2) . ' €</td>';
+                        echo '</tr>';
+                    }
+                    echo '      </tbody></table>';
+                    echo '    </div>';
+                } else {
+                    echo '    <div class="alert alert-info text-center">No se pudo mostrar el resumen del pedido (o no tienes permiso para verlo). Si acabas de comprar, revisa que hayas iniciado sesión.</div>';
+                }
+                echo '    <div class="text-center mt-3"><a class="btn btn-dark btn-lg px-4" href="index.php">Volver a la tienda</a></div>';
+                echo '  </div>';
                 echo '</div>';
                 break;
 
@@ -213,7 +294,7 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
             </div>
         </footer>
 
-        <!-- MODAL DE INICIO DE SESIÓN Y REGISTRO (CLIENTES) -->
+        <!-- MODAL DE INICIO DE SESIÓN Y REGISTRO (USUARIOS) -->
         <?php if (!isset($_SESSION['user_id'])): ?>
         <?php
             $mensajesError = [
@@ -311,5 +392,13 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
             }
         </script>
         <?php endif; ?>
+        <script>
+            // Limpia el carrito local cuando el pedido se ha confirmado en servidor
+            if (new URLSearchParams(window.location.search).get("p") === "pedido-completado" && new URLSearchParams(window.location.search).has("pedido")) {
+                localStorage.removeItem("carrito_map");
+                const badge = document.getElementById("cart-count");
+                if (badge) badge.textContent = "0";
+            }
+        </script>
     </body>
 </html>
