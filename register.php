@@ -6,11 +6,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = $_POST['password'] ?? '';
     $passwordConfirm = $_POST['password_confirm'] ?? '';
     $nombre = trim((string)($_POST['nombre'] ?? ''));
-    if ($nombre === '') {
-        $nombre = strstr($email, '@', true) ?: 'Cliente';
-    }
 
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
+    if ($nombre === '' || mb_strlen($nombre) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
         header("Location: index.php?auth_error=datos_invalidos&tab=register");
         exit;
     }

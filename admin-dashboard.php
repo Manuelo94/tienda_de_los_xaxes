@@ -68,8 +68,8 @@ $ultimosPedidos = db_rows($conexion, "SELECT p.id, p.fecha, p.estado, p.pago_est
       <div class="col-6 col-lg-3">
         <div class="border rounded p-3 bg-white h-100">
           <div class="small text-muted">Ingresos (ventas válidas)</div>
-          <div class="fs-4 fw-bold"><?= number_format($ingresosTotales, 2) ?> €</div>
-          <div class="small text-muted">Ticket medio: <?= number_format($ticketMedio, 2) ?> €</div>
+          <div class="fs-4 fw-bold"><?= number_format($ingresosTotales, 2) ?> &euro;</div>
+          <div class="small text-muted">Ticket medio: <?= number_format($ticketMedio, 2) ?> &euro;</div>
         </div>
       </div>
       <div class="col-6 col-lg-3">
@@ -83,14 +83,14 @@ $ultimosPedidos = db_rows($conexion, "SELECT p.id, p.fecha, p.estado, p.pago_est
         <div class="border rounded p-3 bg-white h-100">
           <div class="small text-muted">Actividad</div>
           <div class="fs-4 fw-bold"><?= $hoy ?> hoy</div>
-          <div class="small text-muted"><?= $ultimos7 ?> en 7 días · <?= $mes ?> este mes</div>
+          <div class="small text-muted"><?= $ultimos7 ?> en 7 días &middot; <?= $mes ?> este mes</div>
         </div>
       </div>
       <div class="col-6 col-lg-3">
         <div class="border rounded p-3 bg-white h-100">
           <div class="small text-muted">Catálogo / clientes</div>
           <div class="fs-4 fw-bold"><?= $totalUsuarios ?> clientes</div>
-          <div class="small text-muted"><?= $totalProductos ?> productos · <?= $totalCategorias ?> categorías</div>
+          <div class="small text-muted"><?= $totalProductos ?> productos &middot; <?= $totalCategorias ?> categorías</div>
         </div>
       </div>
     </div>
@@ -124,7 +124,7 @@ $ultimosPedidos = db_rows($conexion, "SELECT p.id, p.fecha, p.estado, p.pago_est
               <?php endforeach; ?>
             </ul>
           <?php endif; ?>
-          <div class="small text-muted mt-3">Descuentos aplicados (ventas válidas): <strong><?= number_format($descuentosTotales, 2) ?> €</strong></div>
+          <div class="small text-muted mt-3">Descuentos aplicados (ventas válidas): <strong><?= number_format($descuentosTotales, 2) ?> &euro;</strong></div>
         </div>
       </div>
 
@@ -142,7 +142,7 @@ $ultimosPedidos = db_rows($conexion, "SELECT p.id, p.fecha, p.estado, p.pago_est
                     <tr>
                       <td class="small"><?= htmlspecialchars((string)$tp['nombre_producto']) ?></td>
                       <td class="text-center small fw-semibold"><?= (int)$tp['unidades'] ?></td>
-                      <td class="text-end small"><?= number_format((float)$tp['importe'], 2) ?> €</td>
+                      <td class="text-end small"><?= number_format((float)$tp['importe'], 2) ?> &euro;</td>
                     </tr>
                   <?php endforeach; ?>
                 </tbody>
@@ -163,10 +163,10 @@ $ultimosPedidos = db_rows($conexion, "SELECT p.id, p.fecha, p.estado, p.pago_est
                 <li class="list-group-item px-0">
                   <div class="d-flex justify-content-between">
                     <span class="fw-semibold">#<?= (int)$up['id'] ?></span>
-                    <span class="small"><?= number_format((float)$up['total'], 2) ?> €</span>
+                    <span class="small"><?= number_format((float)$up['total'], 2) ?> &euro;</span>
                   </div>
                   <div class="small text-muted"><?= htmlspecialchars((string)$up['cliente_email']) ?></div>
-                  <div class="small text-muted"><?= htmlspecialchars((string)$up['estado']) ?> / <?= htmlspecialchars((string)$up['pago_estado']) ?><?= !empty($up['cupon_codigo']) ? ' · Cupón: '.htmlspecialchars((string)$up['cupon_codigo']) : '' ?></div>
+                  <div class="small text-muted"><?= htmlspecialchars((string)$up['estado']) ?> / <?= htmlspecialchars((string)$up['pago_estado']) ?><?= !empty($up['cupon_codigo']) ? ' &middot; Cupón: '.htmlspecialchars((string)$up['cupon_codigo']) : '' ?></div>
                 </li>
               <?php endforeach; ?>
             </ul>

@@ -82,18 +82,18 @@ $mensajes_error = [
 $ok = $_GET['ok'] ?? '';
 $error = $_GET['error'] ?? '';
 
-// Mensajes categorÃ­as
+// Mensajes categorías
 $mensajes_cat_ok = [
-    'creada' => 'CategorÃ­a creada correctamente.',
-    'actualizada' => 'CategorÃ­a actualizada correctamente.',
-    'eliminada' => 'CategorÃ­a eliminada correctamente.',
-    'desasignada' => 'Se ha quitado la categorÃ­a de los productos afectados. Ahora ya puedes eliminarla si lo deseas.',
+    'creada' => 'Categoría creada correctamente.',
+    'actualizada' => 'Categoría actualizada correctamente.',
+    'eliminada' => 'Categoría eliminada correctamente.',
+    'desasignada' => 'Se ha quitado la categoría de los productos afectados. Ahora ya puedes eliminarla si lo deseas.',
 ];
 $mensajes_cat_error = [
-    'datos' => 'El nombre de la categorÃ­a es obligatorio.',
-    'duplicada' => 'Ya existe una categorÃ­a con ese nombre/slug.',
-    'bd' => 'No se pudo completar la operaciÃ³n de categorÃ­a en la base de datos.',
-    'tiene_productos' => 'No se puede eliminar la categorÃ­a porque contiene productos.',
+    'datos' => 'El nombre de la categoría es obligatorio.',
+    'duplicada' => 'Ya existe una categoría con ese nombre/slug.',
+    'bd' => 'No se pudo completar la operación de categoría en la base de datos.',
+    'tiene_productos' => 'No se puede eliminar la categoría porque contiene productos.',
 ];
 $catOk = $_GET['cat_ok'] ?? '';
 $catError = $_GET['cat_error'] ?? '';
@@ -164,7 +164,7 @@ if ($resPedidos) {
     }
 }
 
-// Pedido seleccionado + lÃ­neas
+// Pedido seleccionado + lí­neas
 $pedidoDetalle = null;
 $lineasPedido = [];
 if ($pedidoSeleccionadoId > 0) {
@@ -281,8 +281,8 @@ $transiciones = [
 
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
             <div>
-                <h2 class="fw-bolder mb-1">Panel de administraciÃ³n</h2>
-                <p class="text-muted mb-0">Gestiona categorÃ­as, productos y pedidos.</p>
+                <h2 class="fw-bolder mb-1">Panel de administración</h2>
+                <p class="text-muted mb-0">Gestiona categorías, productos y pedidos.</p>
             </div>
         </div>
 
@@ -296,7 +296,7 @@ $transiciones = [
                         <h3 class="fw-bolder mb-1">Cupones de descuento</h3>
                         <p class="text-muted mb-0">Crea y gestiona cupones aplicables al pedido (validación en servidor).</p>
                     </div>
-                    <span class="badge bg-dark fs-6"><?= count($cupones) ?> cupón<?= count($cupones) === 1 ? '' : 'es' ?></span>
+                    <span class="badge bg-dark fs-6"><?= count($cupones) ?> <?= count($cupones) === 1 ? 'cupón' : 'cupones' ?></span>
                 </div>
 
                 <?php if (isset($mensajes_coupon_ok[$couponOk])): ?>
@@ -399,21 +399,21 @@ $transiciones = [
             </div>
         </div>
 
-        <!-- ===================== CATEGORÃAS ===================== -->
+        <!-- ===================== CATEGORíAS ===================== -->
         <div class="card border-0 shadow-sm mb-5">
             <div class="card-body p-4 p-lg-5">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                     <div>
-                        <h3 class="fw-bolder mb-1">CategorÃ­as</h3>
-                        <p class="text-muted mb-0">Gestiona categorÃ­as y controla quÃ© hacer cuando contienen productos.</p>
+                        <h3 class="fw-bolder mb-1">Categorías</h3>
+                        <p class="text-muted mb-0">Gestiona categorías y controla qué hacer cuando contienen productos.</p>
                     </div>
-                    <span class="badge bg-dark fs-6"><?= count($categorias) ?> categorÃ­a<?= count($categorias) === 1 ? '' : 's' ?></span>
+                    <span class="badge bg-dark fs-6"><?= count($categorias) ?> categoría<?= count($categorias) === 1 ? '' : 's' ?></span>
                 </div>
 
                 <div class="row g-4">
                     <div class="col-12 col-lg-5">
                         <div class="border rounded p-3 p-lg-4 bg-white h-100">
-                            <h5 class="fw-bold mb-3"><?= $categoriaEdit ? 'Editar categorÃ­a' : 'Nueva categorÃ­a' ?></h5>
+                            <h5 class="fw-bold mb-3"><?= $categoriaEdit ? 'Editar categoría' : 'Nueva categoría' ?></h5>
                             <form action="actions.php" method="POST">
                                 <input type="hidden" name="action" value="category_save">
                                 <input type="hidden" name="id" value="<?= $editCat ?>">
@@ -421,13 +421,13 @@ $transiciones = [
                                 <input type="text" class="form-control" id="cat-nombre" name="nombre" maxlength="100" required
                                        placeholder="Ej: Ropa"
                                        value="<?= htmlspecialchars($categoriaEdit['nombre'] ?? '', ENT_QUOTES) ?>">
-                                <div class="small text-muted mt-2">El slug se genera automÃ¡ticamente.</div>
+                                <div class="small text-muted mt-2">El slug se genera automáticamente.</div>
                                 <?php if ($categoriaEdit): ?>
                                     <div class="small text-muted mt-1">Slug actual: <code><?= htmlspecialchars($categoriaEdit['slug']) ?></code></div>
                                     <div class="small text-muted mt-1">Productos asociados: <strong><?= (int) ($categoriaEdit['total_productos'] ?? 0) ?></strong></div>
                                 <?php endif; ?>
                                 <div class="d-flex gap-2 mt-3">
-                                    <button type="submit" class="btn btn-dark"><?= $categoriaEdit ? 'Guardar cambios' : 'Crear categorÃ­a' ?></button>
+                                    <button type="submit" class="btn btn-dark"><?= $categoriaEdit ? 'Guardar cambios' : 'Crear categoría' ?></button>
                                     <?php if ($categoriaEdit): ?>
                                         <a href="index.php?p=admin<?= $pedidoSeleccionadoId > 0 ? '&pedido='.(int)$pedidoSeleccionadoId : '' ?><?= $edit > 0 ? '&edit='.(int)$edit : '' ?>" class="btn btn-outline-secondary">Cancelar</a>
                                     <?php endif; ?>
@@ -473,13 +473,13 @@ $transiciones = [
                                         </tr>
                                     <?php endforeach; ?>
                                     <?php if (empty($categorias)): ?>
-                                        <tr><td colspan="5" class="text-center text-muted py-4">TodavÃ­a no hay categorÃ­as.</td></tr>
+                                        <tr><td colspan="5" class="text-center text-muted py-4">Todavía no hay categorías.</td></tr>
                                     <?php endif; ?>
                                 </tbody>
                             </table>
                         </div>
                         <div class="small text-muted">
-                            Si una categorÃ­a tiene productos, la eliminaciÃ³n se bloquea. Puedes reasignar los productos o usar la acciÃ³n de desasignarlos.
+                            Si una categoría tiene productos, la eliminación se bloquea. Puedes reasignar los productos o usar la acción de desasignarlos.
                         </div>
                     </div>
                 </div>
@@ -491,13 +491,13 @@ $transiciones = [
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
                     <div>
                         <h3 class="fw-bolder mb-1">Pedidos</h3>
-                        <p class="text-muted mb-0">Consulta pedidos y lÃ­neas, identifica al comprador y actualiza el estado.</p>
+                        <p class="text-muted mb-0">Consulta pedidos y líneas, identifica al comprador y actualiza el estado.</p>
                     </div>
                     <span class="badge bg-dark fs-6"><?= count($pedidos) ?> pedido<?= count($pedidos) === 1 ? '' : 's' ?></span>
                 </div>
 
                 <?php if (empty($pedidos)): ?>
-                    <div class="alert alert-info mb-0">TodavÃ­a no hay pedidos registrados.</div>
+                    <div class="alert alert-info mb-0">Todavía no hay pedidos registrados.</div>
                 <?php else: ?>
                     <div class="row g-4">
                         <div class="col-12 col-xl-7">
@@ -510,7 +510,7 @@ $transiciones = [
                                             <th>Comprador</th>
                                             <th>Total</th>
                                             <th>Estado</th>
-                                            <th>LÃ­neas</th>
+                                            <th>Líneas</th>
                                             <th></th>
                                         </tr>
                                     </thead>
@@ -524,7 +524,7 @@ $transiciones = [
                                                     <div class="fw-semibold"><?= htmlspecialchars($p['cliente_nombre'] ?: $p['nombre_envio'] . ' ' . $p['apellidos_envio']) ?></div>
                                                     <div class="small text-muted"><?= htmlspecialchars($p['cliente_email'] ?: $p['email_envio']) ?></div>
                                                 </td>
-                                                <td class="fw-semibold"><?= number_format((float)$p['total'], 2) ?> â‚¬</td>
+                                                <td class="fw-semibold"><?= number_format((float)$p['total'], 2) ?> &euro;</td>
                                                 <td><span class="badge bg-<?= badge_estado_pedido((string)$p['estado']) ?>"><?= htmlspecialchars($p['estado']) ?></span></td>
                                                 <td class="small text-muted"><?= (int)$p['num_lineas'] ?> / <?= (int)$p['unidades'] ?> uds.</td>
                                                 <td class="text-end">
@@ -554,26 +554,26 @@ $transiciones = [
                                         <div class="small text-muted mb-1">Comprador</div>
                                         <div class="fw-semibold"><?= htmlspecialchars($pedidoDetalle['cliente_nombre'] ?: ($pedidoDetalle['nombre_envio'] . ' ' . $pedidoDetalle['apellidos_envio'])) ?></div>
                                         <div class="small text-muted"><?= htmlspecialchars($pedidoDetalle['cliente_email'] ?: $pedidoDetalle['email_envio']) ?></div>
-                                        <div class="small text-muted">ID cliente: <?= (int)$pedidoDetalle['cliente_id'] ?><?= !empty($pedidoDetalle['cliente_rol']) ? ' Â· Rol: ' . htmlspecialchars($pedidoDetalle['cliente_rol']) : '' ?></div>
+                                        <div class="small text-muted">ID cliente: <?= (int)$pedidoDetalle['cliente_id'] ?><?= !empty($pedidoDetalle['cliente_rol']) ? ' &middot; Rol: ' . htmlspecialchars($pedidoDetalle['cliente_rol']) : '' ?></div>
                                     </div>
 
                                     <div class="mb-3">
-                                        <div class="small text-muted mb-1">EnvÃ­o / contacto</div>
+                                        <div class="small text-muted mb-1">Envío / contacto</div>
                                         <div class="small"><?= htmlspecialchars($pedidoDetalle['nombre_envio'] . ' ' . $pedidoDetalle['apellidos_envio']) ?></div>
                                         <div class="small text-muted"><?= htmlspecialchars($pedidoDetalle['direccion_envio']) ?>, <?= htmlspecialchars($pedidoDetalle['cp_envio']) ?> <?= htmlspecialchars($pedidoDetalle['ciudad_envio']) ?></div>
-                                        <div class="small text-muted"><?= htmlspecialchars($pedidoDetalle['email_envio']) ?> Â· <?= htmlspecialchars($pedidoDetalle['telefono_envio']) ?></div>
+                                        <div class="small text-muted"><?= htmlspecialchars($pedidoDetalle['email_envio']) ?> &middot; <?= htmlspecialchars($pedidoDetalle['telefono_envio']) ?></div>
                                     </div>
 
                                     <div class="mb-3">
                                         <div class="small text-muted mb-1">Pago / total</div>
-                                        <div class="small">MÃ©todo: <span class="fw-semibold"><?= htmlspecialchars($pedidoDetalle['metodo_pago']) ?></span></div>
-                                                                                <div class="small text-muted">Subtotal: <?= number_format((float)($pedidoDetalle['subtotal_pedido'] ?? $pedidoDetalle['total']), 2) ?> €</div>
+                                        <div class="small">Método: <span class="fw-semibold"><?= htmlspecialchars($pedidoDetalle['metodo_pago']) ?></span></div>
+                                                                                <div class="small text-muted">Subtotal: <?= number_format((float)($pedidoDetalle['subtotal_pedido'] ?? $pedidoDetalle['total']), 2) ?> &euro;</div>
                                         <?php if ((float)($pedidoDetalle['descuento_cupon'] ?? 0) > 0): ?>
-                                            <div class="small text-success">Cupón <?= htmlspecialchars((string)($pedidoDetalle['cupon_codigo'] ?? '')) ?>: -<?= number_format((float)$pedidoDetalle['descuento_cupon'], 2) ?> €</div>
+                                            <div class="small text-success">Cupón <?= htmlspecialchars((string)($pedidoDetalle['cupon_codigo'] ?? '')) ?>: -<?= number_format((float)$pedidoDetalle['descuento_cupon'], 2) ?> &euro;</div>
                                         <?php elseif (!empty($pedidoDetalle['cupon_codigo'])): ?>
                                             <div class="small text-muted">Cupón: <?= htmlspecialchars((string)$pedidoDetalle['cupon_codigo']) ?></div>
                                         <?php endif; ?>
-                                        <div class="fs-5 fw-bold text-danger">Total: <?= number_format((float)$pedidoDetalle['total'], 2) ?> €</div>
+                                        <div class="fs-5 fw-bold text-danger">Total: <?= number_format((float)$pedidoDetalle['total'], 2) ?> &euro;</div>
                                     </div>
 
                                     <form action="actions.php" method="POST" class="border rounded p-3 mb-3 bg-light">
@@ -597,11 +597,11 @@ $transiciones = [
                                             <button type="submit" class="btn btn-dark">Guardar</button>
                                         </div>
                                         <div class="small text-muted mt-2">
-                                            Transiciones permitidas: pendiente â†’ confirmado/cancelado, confirmado â†’ enviado/cancelado, enviado â†’ entregado.
+                                            Transiciones permitidas: pendiente &rarr; confirmado/cancelado, confirmado &rarr; enviado/cancelado, enviado &rarr; entregado.
                                         </div>
                                     </form>
 
-                                    <h6 class="fw-bold mb-2">LÃ­neas del pedido</h6>
+                                    <h6 class="fw-bold mb-2">Lí­neas del pedido</h6>
                                     <div class="table-responsive">
                                         <table class="table table-sm align-middle mb-0">
                                             <thead>
@@ -619,16 +619,16 @@ $transiciones = [
                                                             <div class="small fw-semibold"><?= htmlspecialchars($ln['nombre_producto']) ?></div>
                                                             <div class="small text-muted">
                                                                 ID prod: <?= (int)$ln['producto_id'] ?>
-                                                                <?php if (!empty($ln['referencia_actual'])): ?> Â· Ref: <?= htmlspecialchars($ln['referencia_actual']) ?><?php endif; ?>
+                                                                <?php if (!empty($ln['referencia_actual'])): ?> &middot; Ref: <?= htmlspecialchars($ln['referencia_actual']) ?><?php endif; ?>
                                                             </div>
                                                         </td>
                                                         <td class="small"><?= htmlspecialchars($ln['talla']) ?></td>
                                                         <td class="text-center small"><?= (int)$ln['cantidad'] ?></td>
-                                                        <td class="text-end small fw-semibold"><?= number_format((float)$ln['subtotal'], 2) ?> â‚¬</td>
+                                                        <td class="text-end small fw-semibold"><?= number_format((float)$ln['subtotal'], 2) ?> &euro;</td>
                                                     </tr>
                                                 <?php endforeach; ?>
                                                 <?php if (empty($lineasPedido)): ?>
-                                                    <tr><td colspan="4" class="text-muted small">Este pedido no tiene lÃ­neas.</td></tr>
+                                                    <tr><td colspan="4" class="text-muted small">Este pedido no tiene lí­neas.</td></tr>
                                                 <?php endif; ?>
                                             </tbody>
                                         </table>
@@ -653,9 +653,9 @@ $transiciones = [
                    value="<?= htmlspecialchars($produedit['nombre'] ?? '', ENT_QUOTES) ?>">
             <br>
 
-            <label for="categoria_id">CategorÃ­a</label>
+            <label for="categoria_id">Categoría</label>
             <select class="form-select" id="categoria_id" name="categoria_id">
-                <option value="0">Sin categorÃ­a</option>
+                <option value="0">Sin categoría</option>
                 <?php foreach ($categorias as $cat): ?>
                     <option value="<?= (int)$cat['id'] ?>" <?= ((int)($produedit['categoria_id'] ?? 0) === (int)$cat['id']) ? 'selected' : '' ?>>
                         <?= htmlspecialchars($cat['nombre']) ?>
@@ -676,12 +676,12 @@ $transiciones = [
                    value="<?= htmlspecialchars($produedit['precio_rebajado'] ?? '', ENT_QUOTES) ?>">
             <br>
 
-            <label for="descripcion">DescripciÃ³n</label>
+            <label for="descripcion">Descripción</label>
             <textarea class="form-control" id="descripcion" name="descripcion"
-                      placeholder="Incluye aquÃ­ la descripciÃ³n."><?= htmlspecialchars($produedit['descripcion'] ?? '') ?></textarea>
+                      placeholder="Incluye aquí la descripción."><?= htmlspecialchars($produedit['descripcion'] ?? '') ?></textarea>
             <br>
 
-            <p><b>EnvÃ­a los datos</b>:</p>
+            <p><b>Envía los datos</b>:</p>
             <div>
                 <div class="d-flex gap-2">
                     <button class="form-control" type="submit" title="Enviar">
@@ -703,10 +703,10 @@ $transiciones = [
                         <th scope="col">ID</th>
                         <th scope="col">Referencia</th>
                         <th scope="col">Nombre</th>
-                        <th scope="col">CategorÃ­a</th>
+                        <th scope="col">Categoría</th>
                         <th scope="col">Precio</th>
                         <th scope="col">Rebajado</th>
-                        <th scope="col">ValoraciÃ³n</th>
+                        <th scope="col">Valoración</th>
                         <th scope="col">Acciones</th>
                     </tr>
                 </thead>
@@ -717,14 +717,14 @@ $transiciones = [
                             <th scope="row"><?= (int) $producto['id'] ?></th>
                             <td><?= htmlspecialchars($producto['referencia']) ?></td>
                             <td><?= htmlspecialchars($producto['nombre']) ?></td>
-                            <td><?= htmlspecialchars($producto['categoria_nombre'] ?? 'Sin categorÃ­a') ?></td>
-                            <td><?= number_format((float) $producto['precio'], 2) ?> â‚¬</td>
-                            <td><?= $esta_rebajado ? number_format((float) $producto['precio_rebajado'], 2) . ' â‚¬' : '---' ?></td>
+                            <td><?= htmlspecialchars($producto['categoria_nombre'] ?? 'Sin categoría') ?></td>
+                            <td><?= number_format((float) $producto['precio'], 2) ?> €</td>
+                            <td><?= $esta_rebajado ? number_format((float) $producto['precio_rebajado'], 2) . ' €' : '---' ?></td>
                             <td><?= number_format((float) $producto['valoracion'], 1) ?> / 5</td>
                             <td class="text-nowrap">
                                 <a href="index.php?p=admin&edit=<?= (int) $producto['id'] ?><?= $pedidoSeleccionadoId > 0 ? '&pedido='.(int)$pedidoSeleccionadoId : '' ?><?= $editCat > 0 ? '&edit_cat='.(int)$editCat : '' ?>" class="link">Editar</a>
                                 |
-                                <form action="actions.php" method="POST" class="d-inline" onsubmit="return confirm('Â¿Seguro que quieres eliminar este producto? Esta acciÃ³n no se puede deshacer.');">
+                                <form action="actions.php" method="POST" class="d-inline" onsubmit="return confirm('¿Seguro que quieres eliminar este producto? Esta acción no se puede deshacer.');">
                                     <input type="hidden" name="action" value="product_delete">
                                     <input type="hidden" name="id" value="<?= (int) $producto['id'] ?>">
                                     <button type="submit" class="btn btn-link p-0 align-baseline text-danger">Eliminar</button>
@@ -733,7 +733,7 @@ $transiciones = [
                         </tr>
                     <?php endforeach; ?>
                     <?php if (empty($productos)): ?>
-                        <tr><td colspan="8" class="text-center text-muted py-4">TodavÃ­a no hay productos.</td></tr>
+                        <tr><td colspan="8" class="text-center text-muted py-4">Todavía no hay productos.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>

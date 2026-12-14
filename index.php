@@ -219,7 +219,7 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                                         $subtotalMostrar = (float)($pedidoResumen['subtotal_pedido'] ?? $pedidoResumen['total']);
                     $descuentoMostrar = (float)($pedidoResumen['descuento_cupon'] ?? 0);
                     $cuponMostrar = trim((string)($pedidoResumen['cupon_codigo'] ?? ''));
-                    echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Total</div><div class="fw-bold fs-5 text-danger">' . number_format((float)$pedidoResumen['total'], 2) . ' €</div>' . ($descuentoMostrar > 0 ? '<div class="small text-success">Cupón ' . htmlspecialchars($cuponMostrar) . ': -' . number_format($descuentoMostrar, 2) . ' €</div>' : ($cuponMostrar !== '' ? '<div class="small text-muted">Cupón: ' . htmlspecialchars($cuponMostrar) . '</div>' : '')) . '<div class="small text-muted">Subtotal: ' . number_format($subtotalMostrar, 2) . ' €</div></div></div>';
+                    echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Total</div><div class="fw-bold fs-5 text-danger">' . number_format((float)$pedidoResumen['total'], 2) . ' &euro;</div>' . ($descuentoMostrar > 0 ? '<div class="small text-success">Cupón ' . htmlspecialchars($cuponMostrar) . ': -' . number_format($descuentoMostrar, 2) . ' &euro;</div>' : ($cuponMostrar !== '' ? '<div class="small text-muted">Cupón: ' . htmlspecialchars($cuponMostrar) . '</div>' : '')) . '<div class="small text-muted">Subtotal: ' . number_format($subtotalMostrar, 2) . ' &euro;</div></div></div>';
                     echo '    </div>';
                     echo '    <div class="mb-3 small text-muted">Cliente: ' . htmlspecialchars($pedidoResumen['cliente_email'] ?? '') . ' | Método de pago: ' . htmlspecialchars((string)$pedidoResumen['metodo_pago']) . '</div>';
                     echo '    <div class="table-responsive">';
@@ -229,8 +229,8 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                         echo '<td>' . htmlspecialchars($ln['nombre_producto']) . '</td>';
                         echo '<td>' . htmlspecialchars($ln['talla']) . '</td>';
                         echo '<td class="text-center">' . (int)$ln['cantidad'] . '</td>';
-                        echo '<td class="text-end">' . number_format((float)$ln['precio_unitario'], 2) . ' €</td>';
-                        echo '<td class="text-end fw-semibold">' . number_format((float)$ln['subtotal'], 2) . ' €</td>';
+                        echo '<td class="text-end">' . number_format((float)$ln['precio_unitario'], 2) . ' &euro;</td>';
+                        echo '<td class="text-end fw-semibold">' . number_format((float)$ln['subtotal'], 2) . ' &euro;</td>';
                         echo '</tr>';
                     }
                     echo '      </tbody></table>';
@@ -392,6 +392,10 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                             <!-- Pestaña: Registro -->
                             <div class="tab-pane fade <?php echo $tabActiva === 'register' ? 'show active' : ''; ?>" id="register-pane" role="tabpanel">
                                 <form method="POST" action="register.php">
+                                    <div class="mb-3">
+                                        <label for="reg-nombre" class="form-label">Nombre</label>
+                                        <input type="text" class="form-control" id="reg-nombre" name="nombre" required maxlength="100" autocomplete="name" placeholder="Tu nombre">
+                                    </div>
                                     <div class="mb-3">
                                         <label for="reg-email" class="form-label">Correo electrónico</label>
                                         <input type="email" class="form-control" id="reg-email" name="email" required autocomplete="email">
