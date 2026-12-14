@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 session_start();
 
 // Conexión a la base de datos
@@ -149,7 +149,9 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                 break;
 
             case "pedido-completado":
+            case "pago-resultado":
                 $pedidoId = isset($_GET['pedido']) ? (int) $_GET['pedido'] : 0;
+                $estadoPagoGet = strtolower(trim((string)($_GET['estado'] ?? '')));
                 $pedidoResumen = null;
                 $pedidoLineas = [];
                 if ($pedidoId > 0 && isset($_SESSION['user_id'])) {
@@ -178,20 +180,45 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                         }
                     }
                 }
+
+                $estadoPago = $pedidoResumen['pago_estado'] ?? ($estadoPagoGet ?: 'desconocido');
+                $estadoPedido = (string)($pedidoResumen['estado'] ?? '');
+                $esExito = ($estadoPago === 'pagado' || $estadoPago === 'success' || ($estadoPago === 'no_iniciado' && $estadoPedido === 'confirmado'));
+                $esCancelado = ($estadoPago === 'cancelado' || $estadoPago === 'cancel' || $estadoPedido === 'cancelado');
+                $esError = ($estadoPago === 'error' || $estadoPago === 'pago_error' || $estadoPedido === 'pago_error');
+                $titulo = $esExito ? '¡Pago completado con éxito!' : ($esCancelado ? 'Pago cancelado' : ($esError ? 'Error en el pago' : 'Estado del pedido'));
+                $mensaje = $esExito
+                    ? 'El pago se ha confirmado en el servidor (modo pruebas) y el pedido se ha actualizado correctamente.'
+                    : ($esCancelado
+                        ? 'Has cancelado el pago en la pasarela. El pedido queda registrado como cancelado y no se ha confirmado el cobro.'
+                        : ($esError
+                            ? 'La pasarela ha devuelto un error o la verificación del pago ha fallado. El pedido no se ha marcado como pagado.'
+                            : 'No se ha podido determinar el resultado del pago.'));
+                $icono = $esExito ? 'bi-patch-check-fill text-success' : ($esCancelado ? 'bi-x-circle-fill text-warning' : ($esError ? 'bi-exclamation-triangle-fill text-danger' : 'bi-info-circle-fill text-secondary'));
+                $alerta = $esExito ? 'success' : ($esCancelado ? 'warning' : ($esError ? 'danger' : 'secondary'));
+
                 echo '<div class="container py-5 my-4">';
                 echo '  <div class="card border-0 shadow-sm p-4 p-md-5">';
                 echo '    <div class="text-center mb-4">';
-                echo '      <div class="text-success mb-3"><i class="bi bi-patch-check-fill" style="font-size: 4rem;"></i></div>';
-                echo '      <h1 class="fw-bolder mb-2">¡Pedido completado con éxito!</h1>';
-                echo '      <p class="lead text-muted mb-0">Tu compra se ha registrado correctamente (pago simulado).</p>';
+                echo '      <div class="mb-3"><i class="bi ' . $icono . '" style="font-size: 4rem;"></i></div>';
+                echo '      <h1 class="fw-bolder mb-2">' . htmlspecialchars($titulo) . '</h1>';
+                echo '      <p class="lead text-muted mb-0">' . htmlspecialchars($mensaje) . '</p>';
                 echo '    </div>';
+
                 if ($pedidoResumen) {
-                    echo '    <div class="row g-3 mb-4">';
-                    echo '      <div class="col-md-4"><div class="border rounded p-3 h-100"><div class="small text-muted">Nº pedido</div><div class="fw-bold fs-5">#' . (int)$pedidoResumen['id'] . '</div></div></div>';
-                    echo '      <div class="col-md-4"><div class="border rounded p-3 h-100"><div class="small text-muted">Estado</div><div class="fw-bold">' . htmlspecialchars($pedidoResumen['estado']) . '</div></div></div>';
-                    echo '      <div class="col-md-4"><div class="border rounded p-3 h-100"><div class="small text-muted">Total</div><div class="fw-bold fs-5 text-danger">' . number_format((float)$pedidoResumen['total'], 2) . ' €</div></div></div>';
+                    echo '    <div class="alert alert-' . $alerta . ' small">';
+                    echo '      <strong>Referencia de pago:</strong> ' . htmlspecialchars((string)($pedidoResumen['pago_referencia'] ?? '-'));
+                    if (!empty($pedidoResumen['pago_mensaje'])) {
+                        echo '<br><strong>Detalle:</strong> ' . htmlspecialchars((string)$pedidoResumen['pago_mensaje']);
+                    }
                     echo '    </div>';
-                    echo '    <div class="mb-3 small text-muted">Cliente: ' . htmlspecialchars($pedidoResumen['cliente_email'] ?? '') . ' | Método de pago: ' . htmlspecialchars($pedidoResumen['metodo_pago']) . '</div>';
+                    echo '    <div class="row g-3 mb-4">';
+                    echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Nº pedido</div><div class="fw-bold fs-5">#' . (int)$pedidoResumen['id'] . '</div></div></div>';
+                    echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Estado pedido</div><div class="fw-bold">' . htmlspecialchars((string)$pedidoResumen['estado']) . '</div></div></div>';
+                    echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Estado pago</div><div class="fw-bold">' . htmlspecialchars((string)$pedidoResumen['pago_estado']) . '</div></div></div>';
+                    echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Total</div><div class="fw-bold fs-5 text-danger">' . number_format((float)$pedidoResumen['total'], 2) . ' €</div></div></div>';
+                    echo '    </div>';
+                    echo '    <div class="mb-3 small text-muted">Cliente: ' . htmlspecialchars($pedidoResumen['cliente_email'] ?? '') . ' | Método de pago: ' . htmlspecialchars((string)$pedidoResumen['metodo_pago']) . '</div>';
                     echo '    <div class="table-responsive">';
                     echo '      <table class="table align-middle"><thead><tr><th>Producto</th><th>Talla</th><th class="text-center">Cantidad</th><th class="text-end">Precio</th><th class="text-end">Subtotal</th></tr></thead><tbody>';
                     foreach ($pedidoLineas as $ln) {
@@ -206,9 +233,15 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                     echo '      </tbody></table>';
                     echo '    </div>';
                 } else {
-                    echo '    <div class="alert alert-info text-center">No se pudo mostrar el resumen del pedido (o no tienes permiso para verlo). Si acabas de comprar, revisa que hayas iniciado sesión.</div>';
+                    echo '    <div class="alert alert-info text-center">No se pudo mostrar el resumen del pedido (o no tienes permiso para verlo). Si acabas de realizar el pago, revisa que hayas iniciado sesión.</div>';
                 }
-                echo '    <div class="text-center mt-3"><a class="btn btn-dark btn-lg px-4" href="index.php">Volver a la tienda</a></div>';
+
+                echo '    <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">';
+                if ($pedidoResumen && ($esCancelado || $esError) && (string)$pedidoResumen['pago_estado'] !== 'pagado') {
+                    echo '      <a class="btn btn-warning" href="pasarela-sim.php?pedido=' . (int)$pedidoResumen['id'] . '">Reintentar pago (sandbox)</a>';
+                }
+                echo '      <a class="btn btn-dark" href="index.php">Volver a la tienda</a>';
+                echo '    </div>';
                 echo '  </div>';
                 echo '</div>';
                 break;
@@ -393,12 +426,18 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
         </script>
         <?php endif; ?>
         <script>
-            // Limpia el carrito local cuando el pedido se ha confirmado en servidor
-            if (new URLSearchParams(window.location.search).get("p") === "pedido-completado" && new URLSearchParams(window.location.search).has("pedido")) {
-                localStorage.removeItem("carrito_map");
-                const badge = document.getElementById("cart-count");
-                if (badge) badge.textContent = "0";
-            }
+            // Limpia el carrito local solo cuando el pago se confirma en servidor
+            (function () {
+                const params = new URLSearchParams(window.location.search);
+                const p = params.get("p");
+                const estado = (params.get("estado") || "").toLowerCase();
+                const pagoOk = (p === "pago-resultado" && (estado === "success" || estado === "pagado"));
+                if (pagoOk) {
+                    localStorage.removeItem("carrito_map");
+                    const badge = document.getElementById("cart-count");
+                    if (badge) badge.textContent = "0";
+                }
+            })();
         </script>
     </body>
 </html>

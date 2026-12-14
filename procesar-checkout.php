@@ -1,5 +1,6 @@
 <?php
-// Procesa el checkout: valida datos/carrito, recalcula importes desde BD y guarda pedido + líneas.
+// Procesa el checkout: valida datos/carrito, recalcula importes desde BD, crea pedido pendiente de pago
+// y redirige a una pasarela simulada en modo pruebas.
 session_start();
 require_once 'conexion.php';
 
@@ -8,7 +9,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-function checkout_error(string $codigo): void {
+function checkout_error(string $codigo): void
+{
     header('Location: index.php?p=checkout&checkout_error=' . urlencode($codigo));
     exit;
 }
@@ -77,7 +79,7 @@ if (empty($items)) {
     checkout_error('carrito_vacio');
 }
 
-// Validar cliente (y obtener nombre si existiera)
+// Validar cliente
 $stmtUser = $conexion->prepare('SELECT id FROM usuarios WHERE id = ? LIMIT 1');
 if (!$stmtUser) {
     checkout_error('servidor');
@@ -92,7 +94,7 @@ if (!$usuario) {
 }
 
 // Recalcular importes desde BD
-$ids = array_values(array_unique(array_map(fn($i) => (int)$i['producto_id'], $items)));
+$ids = array_values(array_unique(array_map(fn($i) => (int) $i['producto_id'], $items)));
 $placeholders = implode(',', array_fill(0, count($ids), '?'));
 $typesIds = str_repeat('i', count($ids));
 $sqlProd = "SELECT id, nombre, precio, precio_rebajado FROM productos WHERE id IN ($placeholders)";
@@ -105,7 +107,7 @@ $stmtProd->execute();
 $resProd = $stmtProd->get_result();
 $productosDb = [];
 while ($row = $resProd->fetch_assoc()) {
-    $productosDb[(int)$row['id']] = $row;
+    $productosDb[(int) $row['id']] = $row;
 }
 $stmtProd->close();
 
@@ -117,15 +119,15 @@ foreach ($items as $item) {
         checkout_error('producto_no_existe');
     }
     $p = $productosDb[$pid];
-    $precioUnitario = (!is_null($p['precio_rebajado']) && (float)$p['precio_rebajado'] > 0)
-        ? (float)$p['precio_rebajado']
-        : (float)$p['precio'];
+    $precioUnitario = (!is_null($p['precio_rebajado']) && (float) $p['precio_rebajado'] > 0)
+        ? (float) $p['precio_rebajado']
+        : (float) $p['precio'];
     $cantidad = (int) $item['cantidad'];
     $subtotal = round($precioUnitario * $cantidad, 2);
     $total += $subtotal;
     $lineas[] = [
         'producto_id' => $pid,
-        'nombre_producto' => (string)$p['nombre'],
+        'nombre_producto' => (string) $p['nombre'],
         'talla' => $item['talla'],
         'cantidad' => $cantidad,
         'precio_unitario' => $precioUnitario,
@@ -139,18 +141,25 @@ if ($total <= 0 || empty($lineas)) {
 
 $conexion->begin_transaction();
 try {
-    $estado = 'confirmado'; // pago simulado aceptado
+    $estado = 'pendiente_pago';
+    $pagoEstado = 'pendiente';
+    $pagoReferencia = 'SIM-' . strtoupper(bin2hex(random_bytes(5)));
+    $pagoMensaje = 'Pedido creado. Pendiente de confirmación en pasarela (sandbox).';
+
     $stmtPedido = $conexion->prepare("INSERT INTO pedidos
-        (cliente_id, estado, metodo_pago, nombre_envio, apellidos_envio, email_envio, direccion_envio, cp_envio, ciudad_envio, telefono_envio, total)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        (cliente_id, estado, metodo_pago, pago_estado, pago_referencia, pago_mensaje, nombre_envio, apellidos_envio, email_envio, direccion_envio, cp_envio, ciudad_envio, telefono_envio, total)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     if (!$stmtPedido) {
         throw new Exception('prepare_pedido');
     }
     $stmtPedido->bind_param(
-        'isssssssssd',
+        'issssssssssssd',
         $clienteId,
         $estado,
         $metodoPago,
+        $pagoEstado,
+        $pagoReferencia,
+        $pagoMensaje,
         $nombre,
         $apellidos,
         $email,
@@ -163,7 +172,7 @@ try {
     if (!$stmtPedido->execute()) {
         throw new Exception('exec_pedido');
     }
-    $pedidoId = (int)$conexion->insert_id;
+    $pedidoId = (int) $conexion->insert_id;
     $stmtPedido->close();
 
     $stmtLinea = $conexion->prepare("INSERT INTO lineas_pedido
@@ -189,7 +198,9 @@ try {
     $stmtLinea->close();
 
     $conexion->commit();
-    header('Location: index.php?p=pedido-completado&pedido=' . $pedidoId);
+
+    // Redirige a la pasarela simulada (modo pruebas)
+    header('Location: pasarela-sim.php?pedido=' . $pedidoId);
     exit;
 } catch (Throwable $e) {
     $conexion->rollback();
