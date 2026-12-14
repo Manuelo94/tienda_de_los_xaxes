@@ -1,20 +1,9 @@
 <?php
 session_start();
 
-// 1. Incluir el archivo de conexión
+// Conexión a la base de datos
 require_once 'conexion.php';
 $pagina = isset($_GET['p']) ? $_GET['p'] : null;
-
-// 2. Realizar la consulta a la tabla de productos
-$resultado = $conexion->query("SELECT id, referencia, nombre, precio, precio_rebajado, descripcion, valoracion FROM productos");
-
-// 3. Comprobar que no haya errores en la consulta
-if (!$resultado) {
-    die("Error en la consulta de productos: " . $conexion->error);
-}
-
-// 4. Guardar todos los productos en un array asociativo
-$productos = $resultado->fetch_all(MYSQLI_ASSOC);
 ?>
 <!DOCTYPE html>
 <html lang="es">
