@@ -36,8 +36,18 @@ document.addEventListener("DOMContentLoaded", () => {
     // ==========================================
     if (container && selectTalla && btnToggleCart) {
         const prodId = container.getAttribute("data-id");
+        const stockProducto = parseInt(container.getAttribute("data-stock") || "0", 10);
 
         function checkEstadoBoton() {
+            // Sin stock: el botón se queda bloqueado también si el usuario cambia de talla.
+            if (stockProducto <= 0) {
+                btnToggleCart.disabled = true;
+                btnToggleCart.innerHTML = '<i class="bi bi-x-octagon-fill me-1"></i> Sin stock';
+                btnToggleCart.className = "btn btn-secondary flex-shrink-0 flex-grow-1 py-2";
+                btnToggleCart.dataset.action = "none";
+                return;
+            }
+
             const talla = selectTalla.value;
             const claveItem = `${prodId}-${talla}`;
             const map = getCarritoMap();
@@ -57,6 +67,7 @@ document.addEventListener("DOMContentLoaded", () => {
         selectTalla.addEventListener("change", checkEstadoBoton);
 
         btnToggleCart.addEventListener("click", () => {
+            if (stockProducto <= 0) return;
             const talla = selectTalla.value;
             const claveItem = `${prodId}-${talla}`;
             let map = getCarritoMap();
@@ -80,15 +91,40 @@ document.addEventListener("DOMContentLoaded", () => {
     const cartContent = document.getElementById("cart-content");
     const totalElem = document.getElementById("cart-total");
     const subtotalElem = document.getElementById("cart-subtotal");
+    const cartStockAlert = document.getElementById("cart-stock-alert");
+    const checkoutLink = document.getElementById("cart-checkout-link");
+
+    function mostrarAvisoStock(nombres) {
+        if (cartStockAlert) {
+            if (nombres.length > 0) {
+                cartStockAlert.textContent = "No hay unidades suficientes para: " + nombres.join(", ")
+                    + ". Ajusta las cantidades o elimina esos artículos antes de tramitar el pedido.";
+                cartStockAlert.classList.remove("d-none");
+            } else {
+                cartStockAlert.classList.add("d-none");
+            }
+        }
+        if (checkoutLink) {
+            if (nombres.length > 0) {
+                checkoutLink.classList.add("disabled", "pe-none");
+                checkoutLink.setAttribute("aria-disabled", "true");
+            } else {
+                checkoutLink.classList.remove("disabled", "pe-none");
+                checkoutLink.setAttribute("aria-disabled", "false");
+            }
+        }
+    }
 
     if (tableBody && window.CATALOGO_PRODUCTOS) {
         function renderCarritoTable() {
             const map = getCarritoMap();
             const keys = Object.keys(map);
+            const productosSinStock = [];
 
             if (keys.length === 0) {
                 cartEmpty.classList.remove("d-none");
                 cartContent.classList.add("d-none");
+                mostrarAvisoStock([]);
                 return;
             }
 
@@ -104,11 +140,19 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (!prod) return;
 
                 const cantidad = map[clave];
+                const stock = parseInt(prod.stock ?? 0, 10);
+                if (stock <= 0 || cantidad > stock) {
+                    productosSinStock.push(`${prod.nombre} (${stock <= 0 ? 'agotado' : 'quedan ' + stock})`);
+                }
                 const subtotal = prod.precio * cantidad;
                 totalCompra += subtotal;
 
-                // Deshabilitar botón '+' si llega al tope de 10
-                const botonPlusDisabled = (cantidad >= MAX_UNIDADES) ? 'disabled' : '';
+                // El tope es el menor entre 10 unidades y el stock disponible.
+                const tope = Math.min(MAX_UNIDADES, Math.max(stock, 0));
+                const botonPlusDisabled = (cantidad >= tope) ? 'disabled' : '';
+                const etiquetaStock = stock <= 0
+                    ? '<span class="badge bg-danger ms-2">Agotado</span>'
+                    : (stock <= 5 ? `<span class="badge bg-warning text-dark ms-2">Quedan ${stock}</span>` : '');
 
                 const tr = document.createElement("tr");
                 tr.innerHTML = `
@@ -117,7 +161,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             <img src="${prod.foto}" alt="${prod.nombre}" style="width: 60px; height: 60px; object-fit: cover;" class="rounded me-3 border">
                             <div>
                                 <h6 class="mb-0 fw-bold">${prod.nombre}</h6>
-                                <span class="badge bg-secondary">Talla: ${talla}</span>
+                                <span class="badge bg-secondary">Talla: ${talla}</span>${etiquetaStock}
                             </div>
                         </div>
                     </td>
@@ -139,6 +183,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 tableBody.appendChild(tr);
             });
 
+            mostrarAvisoStock(productosSinStock);
             subtotalElem.textContent = `${totalCompra.toFixed(2)} €`;
             totalElem.textContent = `${totalCompra.toFixed(2)} €`;
         }
@@ -164,10 +209,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 renderCarritoTable();
             }
 
-            // Sumar unidad (bloqueado estrictamente al llegar a MAX_UNIDADES = 10)
+            // Sumar unidad sin superar el tope de 10 ni el stock del producto.
             if (btnPlus) {
                 const key = btnPlus.getAttribute("data-key");
-                if (map[key] < MAX_UNIDADES) {
+                const [id] = key.split("-");
+                const stock = parseInt((window.CATALOGO_PRODUCTOS[id] || {}).stock ?? 0, 10);
+                const tope = Math.min(MAX_UNIDADES, Math.max(stock, 0));
+                if (map[key] < tope) {
                     map[key] += 1;
                     saveCarritoMap(map);
                     renderCarritoTable();

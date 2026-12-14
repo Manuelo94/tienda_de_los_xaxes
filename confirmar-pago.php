@@ -4,6 +4,7 @@
 session_start();
 require_once 'conexion.php';
 require_once 'pago-simulado.php';
+require_once 'stock-helper.php';
 
 if (!isset($_SESSION['user_id'])) {
     header('Location: index.php?p=checkout&checkout_error=login');
@@ -53,7 +54,11 @@ if (!$referenciaCoincide || !$firmaCoincide) {
     if ($upd) {
         $upd->bind_param('ii', $pedidoId, $clienteId);
         $upd->execute();
+        $devuelto = $upd->affected_rows;
         $upd->close();
+        if ($devuelto > 0) {
+            stock_devolver_pedido($conexion, $pedidoId);
+        }
     }
     header('Location: index.php?p=pago-resultado&pedido=' . $pedidoId . '&estado=error&motivo=firma_invalida');
     exit;
@@ -88,6 +93,12 @@ try {
     }
     $afectadas = $upd->affected_rows;
     $upd->close();
+
+    // Cancelación o error: se devuelve el stock reservado al crear el pedido.
+    // Se llama con transaccionPropia=false porque esta operación ya está en curso.
+    if ($afectadas > 0 && $nuevoPagoEstado !== 'pagado') {
+        stock_devolver_pedido($conexion, $pedidoId, false);
+    }
 
     // Incrementar uso de cupón solo cuando el pago pasa a pagado y el pedido se actualiza realmente.
     if ($afectadas > 0 && $nuevoPagoEstado === 'pagado' && !empty($pedido['cupon_codigo'])) {

@@ -40,11 +40,31 @@ if ($categoriaSeleccionada === null) {
     $categoriaId = 0;
 }
 
-// Producto destacado (se mantiene el criterio actual: primero de la colección)
+// Producto más vendido real: se calcula con las unidades de lineas_pedido
+// de ventas válidas (mismo criterio que el dashboard). En caso de empate gana
+// el producto con menor id para que el resultado sea estable.
 $mas_vendido = null;
-$resDestacado = $conexion->query("SELECT p.*, c.nombre AS categoria_nombre FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id ORDER BY p.id ASC LIMIT 1");
+$condVentaDestacado = "(pe.pago_estado = 'pagado' OR (pe.pago_estado = 'no_iniciado' AND pe.estado IN ('confirmado','enviado','entregado')))";
+$resDestacado = $conexion->query("
+    SELECT p.*, c.nombre AS categoria_nombre, COALESCE(v.unidades_vendidas, 0) AS unidades_vendidas
+    FROM productos p
+    LEFT JOIN categorias c ON c.id = p.categoria_id
+    LEFT JOIN (
+        SELECT lp.producto_id, SUM(lp.cantidad) AS unidades_vendidas
+        FROM lineas_pedido lp
+        INNER JOIN pedidos pe ON pe.id = lp.pedido_id
+        WHERE $condVentaDestacado
+        GROUP BY lp.producto_id
+    ) v ON v.producto_id = p.id
+    ORDER BY unidades_vendidas DESC, p.id ASC
+    LIMIT 1
+");
 if ($resDestacado) {
     $mas_vendido = $resDestacado->fetch_assoc() ?: null;
+}
+// Si no hay ninguna venta válida, no se muestra un "más vendido" inventado.
+if ($mas_vendido && (int) ($mas_vendido['unidades_vendidas'] ?? 0) <= 0) {
+    $mas_vendido = null;
 }
 
 // Construcción dinámica de filtros
@@ -170,7 +190,10 @@ function url_catalogo(array $extra = []): string {
                              style="max-height: 380px; object-fit: cover;" />
                     </div>
                     <div class="col-md-6 p-4 p-lg-5">
-                        <span class="badge bg-danger mb-2 px-3 py-2 text-uppercase">Más vendido del mes</span>
+                        <span class="badge bg-danger mb-2 px-3 py-2 text-uppercase">Más vendido</span>
+                        <div class="small text-success fw-bold mb-2">
+                            <i class="bi bi-fire me-1"></i><?= (int) $mas_vendido['unidades_vendidas'] ?> unidades vendidas
+                        </div>
                         <?php if (!empty($mas_vendido['categoria_nombre'])): ?>
                             <div class="small text-muted mb-2">Categoría: <?= htmlspecialchars($mas_vendido['categoria_nombre']) ?></div>
                         <?php endif; ?>
@@ -302,6 +325,11 @@ function url_catalogo(array $extra = []): string {
                                         <span class="fw-bold"><?= number_format((float)$producto['precio_rebajado'], 2) ?> €</span>
                                     <?php else: ?>
                                         <span class="fw-bold"><?= number_format((float)$producto['precio'], 2) ?> €</span>
+                                    <?php endif; ?>
+                                    <?php if ((int) ($producto['stock'] ?? 0) <= 0): ?>
+                                        <div class="small text-danger fw-bold mt-1"><i class="bi bi-x-octagon me-1"></i>Agotado</div>
+                                    <?php elseif ((int) $producto['stock'] <= 5): ?>
+                                        <div class="small text-warning fw-bold mt-1"><i class="bi bi-exclamation-circle me-1"></i>Últimas <?= (int) $producto['stock'] ?> unidades</div>
                                     <?php endif; ?>
                                 </div>
                             </div>

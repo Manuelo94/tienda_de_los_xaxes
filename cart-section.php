@@ -1,34 +1,7 @@
 <?php
-// Obtenemos todos los productos para cruzarlos con el localStorage
-$res = $conexion->query("SELECT id, nombre, referencia, precio, precio_rebajado, imagen FROM productos");
-$catalogo = [];
-if ($res) {
-    while ($row = $res->fetch_assoc()) {
-        // Calcular el precio real (rebajado si aplica)
-        $precio_final = (!is_null($row['precio_rebajado']) && $row['precio_rebajado'] > 0) 
-                        ? (float)$row['precio_rebajado'] 
-                        : (float)$row['precio'];
-        
-        $foto = (!empty($row['imagen']) && file_exists('assets/productos/' . $row['imagen'])) 
-                ? 'assets/productos/' . $row['imagen'] 
-                : 'https://dummyimage.com/150x150/dee2e6/6c757d.jpg';
-
-        $catalogo[$row['id']] = [
-            'id' => $row['id'],
-            'nombre' => $row['nombre'],
-            'referencia' => $row['referencia'],
-            'precio' => $precio_final,
-            'foto' => $foto
-        ];
-    }
-}
+// El catálogo (con precio final y stock) lo prepara index.php antes de incluir
+// esta vista; aquí solo se pinta la cesta leyendo localStorage.
 ?>
-
-<!-- Pasamos el catálogo de productos a JS de forma segura -->
-<script>
-    window.CATALOGO_PRODUCTOS = <?= json_encode($catalogo); ?>;
-</script>
-
 <section class="py-5 bg-light">
     <div class="container px-4 px-lg-5 my-4">
         <!-- Migas de pan -->
@@ -40,6 +13,9 @@ if ($res) {
         </nav>
 
         <h1 class="display-6 fw-bolder mb-4"><i class="bi bi-cart3 me-2"></i>Cesta de la Compra</h1>
+
+        <!-- Aviso de artículos sin stock (lo rellena js/scripts.js) -->
+        <div id="cart-stock-alert" class="alert alert-danger shadow-sm d-none" role="alert"></div>
 
         <!-- Si el carrito está vacío -->
         <div id="cart-empty" class="alert alert-secondary text-center py-5 shadow-sm d-none">
@@ -94,7 +70,7 @@ if ($res) {
                         <span class="fs-4 fw-bolder text-danger" id="cart-total">0.00 €</span>
                     </div>
 
-                <a href="index.php?p=checkout" class="btn btn-dark w-100 py-2 mb-2">
+                <a href="index.php?p=checkout" id="cart-checkout-link" class="btn btn-dark w-100 py-2 mb-2">
                     <i class="bi bi-lock-fill me-1"></i> Tramitar Pedido
                 </a>
                 <a href="index.php" class="btn btn-outline-secondary w-100 py-2">

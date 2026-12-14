@@ -4,6 +4,30 @@ session_start();
 // Conexión a la base de datos
 require_once 'conexion.php';
 
+// Catálogo ligero para el carrito y el checkout: precio final y stock en tiempo real.
+// Se define aquí (y no solo en la vista del carrito) para que todas las páginas
+// que usan js/scripts.js tengan los mismos datos.
+$catalogoJs = [];
+$resCatalogo = $conexion->query("SELECT id, nombre, referencia, precio, precio_rebajado, imagen, stock FROM productos");
+if ($resCatalogo) {
+    while ($filaCatalogo = $resCatalogo->fetch_assoc()) {
+        $precioFinalCatalogo = (!is_null($filaCatalogo['precio_rebajado']) && (float) $filaCatalogo['precio_rebajado'] > 0)
+            ? (float) $filaCatalogo['precio_rebajado']
+            : (float) $filaCatalogo['precio'];
+        $fotoCatalogo = (!empty($filaCatalogo['imagen']) && file_exists('assets/productos/' . $filaCatalogo['imagen']))
+            ? 'assets/productos/' . $filaCatalogo['imagen']
+            : 'https://dummyimage.com/150x150/dee2e6/6c757d.jpg';
+        $catalogoJs[(int) $filaCatalogo['id']] = [
+            'id' => (int) $filaCatalogo['id'],
+            'nombre' => (string) $filaCatalogo['nombre'],
+            'referencia' => (string) $filaCatalogo['referencia'],
+            'precio' => $precioFinalCatalogo,
+            'stock' => (int) $filaCatalogo['stock'],
+            'foto' => $fotoCatalogo,
+        ];
+    }
+}
+
 // ===== Preferencia de tema (cookie) =====
 $tema = (isset($_COOKIE['tema_tienda']) && $_COOKIE['tema_tienda'] === 'oscuro') ? 'oscuro' : 'claro';
 if (isset($_GET['tema'])) {
@@ -39,6 +63,10 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
         <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.5.0/font/bootstrap-icons.css" rel="stylesheet" />
         <!-- Core theme CSS-->
         <link href="css/styles.css" rel="stylesheet" />
+        <!-- Catálogo para el carrito/checkout (precio final y stock) -->
+        <script>
+            window.CATALOGO_PRODUCTOS = <?= json_encode($catalogoJs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        </script>
     </head>
     <body class="theme-<?= htmlspecialchars($tema) ?>">
         <!-- Navigation-->
@@ -69,6 +97,11 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
 
                         <!-- Acceso de usuarios / Sesión iniciada -->
                         <?php if (isset($_SESSION['user_id'])): ?>
+                            <?php if (($_SESSION['user_rol'] ?? '') === 'cliente'): ?>
+                                <a href="index.php?p=mis-pedidos" class="btn <?= $tema === 'oscuro' ? 'btn-outline-light' : 'btn-outline-secondary' ?> btn-sm" title="Ver mis pedidos">
+                                    <i class="bi bi-bag-check me-1"></i><span class="d-none d-lg-inline">Mis pedidos</span>
+                                </a>
+                            <?php endif; ?>
                             <span class="small <?= $tema === 'oscuro' ? 'text-light' : 'text-muted' ?> d-none d-lg-inline ms-2">
                                 <i class="bi bi-person-check-fill me-1"></i><?php echo htmlspecialchars($_SESSION['user_email']); ?>
                             </span>
@@ -146,6 +179,98 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                     $edit = isset($_GET['edit']) ? (int) $_GET['edit'] : 0;
                     include 'admin-products.php';
                 }
+                break;
+
+            case "mis-pedidos":
+                if (!isset($_SESSION['user_id']) || ($_SESSION['user_rol'] ?? '') !== 'cliente') {
+                    echo '<div class="container py-5 my-4">';
+                    echo '  <div class="alert alert-warning shadow-sm d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">';
+                    echo '    <div><i class="bi bi-person-lock me-2"></i>Debes iniciar sesión como cliente para consultar tus pedidos.</div>';
+                    echo '    <button type="button" class="btn btn-dark btn-sm" data-bs-toggle="modal" data-bs-target="#authModal">Iniciar sesión</button>';
+                    echo '  </div>';
+                    echo '</div>';
+                    break;
+                }
+
+                $uid = (int) $_SESSION['user_id'];
+                $misPedidos = [];
+                $stmtMis = $conexion->prepare("SELECT p.id, p.fecha, p.estado, p.pago_estado, p.total, p.metodo_pago, p.pago_referencia, p.cupon_codigo, p.descuento_cupon,
+                        COUNT(lp.id) AS num_lineas, COALESCE(SUM(lp.cantidad), 0) AS unidades
+                    FROM pedidos p
+                    LEFT JOIN lineas_pedido lp ON lp.pedido_id = p.id
+                    WHERE p.cliente_id = ?
+                    GROUP BY p.id, p.fecha, p.estado, p.pago_estado, p.total, p.metodo_pago, p.pago_referencia, p.cupon_codigo, p.descuento_cupon
+                    ORDER BY p.fecha DESC, p.id DESC");
+                if ($stmtMis) {
+                    $stmtMis->bind_param('i', $uid);
+                    $stmtMis->execute();
+                    $resMis = $stmtMis->get_result();
+                    $misPedidos = $resMis ? $resMis->fetch_all(MYSQLI_ASSOC) : [];
+                    $stmtMis->close();
+                }
+
+                $etiquetasEstado = [
+                    'pendiente_pago' => ['Pendiente de pago', 'warning text-dark'],
+                    'confirmado' => ['Confirmado', 'primary'],
+                    'enviado' => ['Enviado', 'info text-dark'],
+                    'entregado' => ['Entregado', 'success'],
+                    'cancelado' => ['Cancelado', 'danger'],
+                    'pago_error' => ['Error de pago', 'danger'],
+                    'pendiente' => ['Pendiente', 'warning text-dark'],
+                ];
+                $etiquetasPago = [
+                    'pendiente' => ['Pendiente', 'warning text-dark'],
+                    'pagado' => ['Pagado', 'success'],
+                    'cancelado' => ['Cancelado', 'secondary'],
+                    'error' => ['Error', 'danger'],
+                    'no_iniciado' => ['No iniciado', 'secondary'],
+                ];
+
+                echo '<div class="container py-5 my-4">';
+                echo '  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">';
+                echo '    <div>';
+                echo '      <h1 class="fw-bolder mb-1"><i class="bi bi-bag-check me-2"></i>Mis pedidos</h1>';
+                echo '      <p class="text-muted mb-0">Consulta el estado de tus compras y accede al detalle de cada pedido.</p>';
+                echo '    </div>';
+                echo '    <span class="badge bg-dark fs-6">' . count($misPedidos) . ' ' . (count($misPedidos) === 1 ? 'pedido' : 'pedidos') . '</span>';
+                echo '  </div>';
+
+                if (empty($misPedidos)) {
+                    echo '  <div class="card border-0 shadow-sm p-4 text-center">';
+                    echo '    <div class="mb-2"><i class="bi bi-receipt text-muted" style="font-size: 3rem;"></i></div>';
+                    echo '    <h5 class="fw-bold">Todavía no has realizado ningún pedido</h5>';
+                    echo '    <p class="text-muted mb-3">Cuando completes una compra, podrás consultar aquí su estado.</p>';
+                    echo '    <div><a class="btn btn-dark" href="index.php">Ir a la tienda</a></div>';
+                    echo '  </div>';
+                } else {
+                    echo '  <div class="card border-0 shadow-sm">';
+                    echo '    <div class="table-responsive">';
+                    echo '      <table class="table align-middle mb-0">';
+                    echo '        <thead class="table-light"><tr>';
+                    echo '          <th>Nº pedido</th><th>Fecha</th><th>Estado</th><th>Pago</th><th class="text-center">Artículos</th><th class="text-end">Total</th><th class="text-end">Acción</th>';
+                    echo '        </tr></thead><tbody>';
+                    foreach ($misPedidos as $mp) {
+                        $est = (string) $mp['estado'];
+                        $pago = (string) $mp['pago_estado'];
+                        $estInfo = $etiquetasEstado[$est] ?? [ucfirst(str_replace('_', ' ', $est)), 'secondary'];
+                        $pagoInfo = $etiquetasPago[$pago] ?? [ucfirst(str_replace('_', ' ', $pago)), 'secondary'];
+                        $fecha = $mp['fecha'] ? date('d/m/Y H:i', strtotime((string) $mp['fecha'])) : '-';
+                        echo '<tr>';
+                        echo '<td class="fw-bold">#' . (int) $mp['id'] . '</td>';
+                        echo '<td class="small text-muted">' . htmlspecialchars($fecha) . '</td>';
+                        echo '<td><span class="badge bg-' . $estInfo[1] . '">' . htmlspecialchars($estInfo[0]) . '</span></td>';
+                        echo '<td><span class="badge bg-' . $pagoInfo[1] . '">' . htmlspecialchars($pagoInfo[0]) . '</span></td>';
+                        echo '<td class="text-center small">' . (int) $mp['unidades'] . ' uds. (' . (int) $mp['num_lineas'] . ' ' . ((int)$mp['num_lineas'] === 1 ? 'línea' : 'líneas') . ')</td>';
+                        echo '<td class="text-end fw-semibold">' . number_format((float) $mp['total'], 2) . ' &euro;</td>';
+                        echo '<td class="text-end"><a class="btn btn-sm btn-outline-dark" href="index.php?p=pago-resultado&pedido=' . (int) $mp['id'] . '">Ver detalle</a></td>';
+                        echo '</tr>';
+                    }
+                    echo '        </tbody></table>';
+                    echo '    </div>';
+                    echo '  </div>';
+                    echo '  <div class="small text-muted mt-3"><i class="bi bi-info-circle me-1"></i>El estado lo actualiza la tienda según el pago y la preparación/envío del pedido.</div>';
+                }
+                echo '</div>';
                 break;
 
             case "pedido-completado":
@@ -242,6 +367,9 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                 echo '    <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">';
                 if ($pedidoResumen && ($esCancelado || $esError) && (string)$pedidoResumen['pago_estado'] !== 'pagado') {
                     echo '      <a class="btn btn-warning" href="pasarela-sim.php?pedido=' . (int)$pedidoResumen['id'] . '">Reintentar pago (sandbox)</a>';
+                }
+                if (isset($_SESSION['user_id']) && ($_SESSION['user_rol'] ?? '') === 'cliente') {
+                    echo '      <a class="btn btn-outline-dark" href="index.php?p=mis-pedidos">Ver mis pedidos</a>';
                 }
                 echo '      <a class="btn btn-dark" href="index.php">Volver a la tienda</a>';
                 echo '    </div>';

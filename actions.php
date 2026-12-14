@@ -4,6 +4,7 @@
 // y redirige al panel (patrón POST/Redirect/GET).
 session_start();
 require_once 'conexion.php';
+require_once 'stock-helper.php';
 
 function volver_al_panel(string $tipo, string $codigo, array $extra = []): void
 {
@@ -84,10 +85,15 @@ switch ($action) {
         $descripcion     = trim($_POST['descripcion'] ?? '');
         $categoriaId     = (int) ($_POST['categoria_id'] ?? 0);
         $categoriaIdDb   = $categoriaId > 0 ? $categoriaId : null;
+        $stockRaw        = trim((string) ($_POST['stock'] ?? '0'));
 
         if ($nombre === '' || !is_numeric($precio) || (float) $precio < 0) {
             volver_al_panel('error', 'datos', $id > 0 ? ['edit' => $id] : []);
         }
+        if ($stockRaw === '' || !ctype_digit($stockRaw) || (int) $stockRaw > 999999) {
+            volver_al_panel('error', 'datos', $id > 0 ? ['edit' => $id] : []);
+        }
+        $stock = (int) $stockRaw;
         if ($categoriaIdDb !== null && !categoria_existe($conexion, $categoriaIdDb)) {
             volver_al_panel('error', 'categoria_no_existe', $id > 0 ? ['edit' => $id] : []);
         }
@@ -102,13 +108,13 @@ switch ($action) {
 
         if ($id > 0) {
             $sql = "UPDATE productos
-                    SET nombre = ?, precio = ?, precio_rebajado = ?, descripcion = ?, categoria_id = ?
+                    SET nombre = ?, precio = ?, precio_rebajado = ?, descripcion = ?, categoria_id = ?, stock = ?
                     WHERE id = ?";
             $stmt = $conexion->prepare($sql);
             if (!$stmt) {
                 volver_al_panel('error', 'bd', ['edit' => $id]);
             }
-            $stmt->bind_param("sddsii", $nombre, $precio, $precio_rebajado, $descripcion, $categoriaIdDb, $id);
+            $stmt->bind_param("sddsiii", $nombre, $precio, $precio_rebajado, $descripcion, $categoriaIdDb, $stock, $id);
             if (!$stmt->execute()) {
                 $stmt->close();
                 volver_al_panel('error', 'bd', ['edit' => $id]);
@@ -117,14 +123,14 @@ switch ($action) {
             volver_al_panel('ok', 'actualizado');
         }
 
-        $sql = "INSERT INTO productos (nombre, referencia, descripcion, precio, precio_rebajado, categoria_id)
-                VALUES (?, ?, ?, ?, ?, ?)";
+        $sql = "INSERT INTO productos (nombre, referencia, descripcion, precio, precio_rebajado, categoria_id, stock)
+                VALUES (?, ?, ?, ?, ?, ?, ?)";
         $stmt = $conexion->prepare($sql);
         if (!$stmt) {
             volver_al_panel('error', 'bd');
         }
         $referencia_temporal = 'TMP-' . bin2hex(random_bytes(6));
-        $stmt->bind_param("sssddi", $nombre, $referencia_temporal, $descripcion, $precio, $precio_rebajado, $categoriaIdDb);
+        $stmt->bind_param("sssddii", $nombre, $referencia_temporal, $descripcion, $precio, $precio_rebajado, $categoriaIdDb, $stock);
         if (!$stmt->execute()) {
             $stmt->close();
             volver_al_panel('error', 'bd');
@@ -157,6 +163,38 @@ switch ($action) {
         }
         $stmt->close();
         volver_al_panel('ok', 'borrado');
+
+    case 'stock_replenish':
+        // Reposición de stock: se suman unidades al producto indicado.
+        $id = (int) ($_POST['id'] ?? 0);
+        $cantidad = (int) ($_POST['cantidad'] ?? 0);
+        if ($id <= 0 || $cantidad < 1 || $cantidad > 9999) {
+            volver_al_panel('stock_error', 'datos');
+        }
+
+        $stmtNombre = $conexion->prepare("SELECT nombre FROM productos WHERE id = ? LIMIT 1");
+        if (!$stmtNombre) {
+            volver_al_panel('stock_error', 'bd');
+        }
+        $stmtNombre->bind_param('i', $id);
+        $stmtNombre->execute();
+        $filaNombre = $stmtNombre->get_result()->fetch_assoc();
+        $stmtNombre->close();
+        if (!$filaNombre) {
+            volver_al_panel('stock_error', 'producto_no_encontrado');
+        }
+
+        $stmt = $conexion->prepare("UPDATE productos SET stock = stock + ? WHERE id = ?");
+        if (!$stmt) {
+            volver_al_panel('stock_error', 'bd');
+        }
+        $stmt->bind_param('ii', $cantidad, $id);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            volver_al_panel('stock_error', 'bd');
+        }
+        $stmt->close();
+        volver_al_panel('stock_ok', 'repuesto', ['producto' => $filaNombre['nombre'], 'unidades' => $cantidad]);
 
     case 'category_save':
         $id = (int) ($_POST['id'] ?? 0);
@@ -374,6 +412,11 @@ switch ($action) {
             volver_al_panel('order_error', 'bd', ['pedido' => $pedidoId]);
         }
         $upd->close();
+
+        // Cancelar un pedido pendiente libera las unidades que se reservaron.
+        if ($nuevoEstado === 'cancelado') {
+            stock_devolver_pedido($conexion, $pedidoId);
+        }
         volver_al_panel('order_ok', 'estado_actualizado', ['pedido' => $pedidoId]);
 
     default:

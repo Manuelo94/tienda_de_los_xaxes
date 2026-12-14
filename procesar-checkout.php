@@ -10,9 +10,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-function checkout_error(string $codigo): void
+function checkout_error(string $codigo, array $extra = []): void
 {
-    header('Location: index.php?p=checkout&checkout_error=' . urlencode($codigo));
+    $params = array_merge(['p' => 'checkout', 'checkout_error' => $codigo], $extra);
+    header('Location: index.php?' . http_build_query($params));
     exit;
 }
 
@@ -99,7 +100,7 @@ if (!$usuario) {
 $ids = array_values(array_unique(array_map(fn($i) => (int) $i['producto_id'], $items)));
 $placeholders = implode(',', array_fill(0, count($ids), '?'));
 $typesIds = str_repeat('i', count($ids));
-$sqlProd = "SELECT id, nombre, precio, precio_rebajado FROM productos WHERE id IN ($placeholders)";
+$sqlProd = "SELECT id, nombre, precio, precio_rebajado, stock FROM productos WHERE id IN ($placeholders)";
 $stmtProd = $conexion->prepare($sqlProd);
 if (!$stmtProd) {
     checkout_error('servidor');
@@ -139,6 +140,21 @@ foreach ($items as $item) {
 $subtotalPedido = round($subtotalPedido, 2);
 if ($subtotalPedido <= 0 || empty($lineas)) {
     checkout_error('carrito_vacio');
+}
+
+// Stock: se suman todas las tallas del mismo producto porque el stock se controla
+// por producto, no por talla. El navegador nunca decide esta comprobación.
+$unidadesPorProducto = [];
+foreach ($lineas as $l) {
+    $pid = (int) $l['producto_id'];
+    $unidadesPorProducto[$pid] = ($unidadesPorProducto[$pid] ?? 0) + (int) $l['cantidad'];
+}
+foreach ($unidadesPorProducto as $pid => $unidades) {
+    $disponible = isset($productosDb[$pid]) ? (int) $productosDb[$pid]['stock'] : 0;
+    if ($unidades > $disponible) {
+        $nombreProducto = $productosDb[$pid]['nombre'] ?? ('Producto ' . $pid);
+        checkout_error('sin_stock', ['producto' => $nombreProducto]);
+    }
 }
 
 // Cupón (validación server-side). Si viene código, debe ser válido.
@@ -196,6 +212,22 @@ try {
     $pedidoId = (int) $conexion->insert_id;
     $stmtPedido->close();
 
+    // Reserva de stock dentro de la misma transacción. El UPDATE es condicional:
+    // si otro cliente se llevó las unidades entre la comprobación y aquí, falla
+    // y se deshace el pedido completo (rollback).
+    $stmtStock = $conexion->prepare("UPDATE productos SET stock = stock - ? WHERE id = ? AND stock >= ?");
+    if (!$stmtStock) {
+        throw new Exception('prepare_stock');
+    }
+    foreach ($unidadesPorProducto as $pid => $unidades) {
+        $stmtStock->bind_param('iii', $unidades, $pid, $unidades);
+        if (!$stmtStock->execute() || $stmtStock->affected_rows < 1) {
+            $stmtStock->close();
+            throw new Exception('sin_stock');
+        }
+    }
+    $stmtStock->close();
+
     $stmtLinea = $conexion->prepare("INSERT INTO lineas_pedido
         (pedido_id, producto_id, nombre_producto, talla, cantidad, precio_unitario, subtotal)
         VALUES (?, ?, ?, ?, ?, ?, ?)");
@@ -225,5 +257,8 @@ try {
     exit;
 } catch (Throwable $e) {
     $conexion->rollback();
+    if ($e->getMessage() === 'sin_stock') {
+        checkout_error('sin_stock');
+    }
     checkout_error('servidor');
 }

@@ -38,7 +38,7 @@ if ($editCat > 0) {
 
 // Listado de productos
 $resultado = $conexion->query(
-    "SELECT p.id, p.referencia, p.nombre, p.precio, p.precio_rebajado, p.descripcion, p.valoracion, p.categoria_id, c.nombre AS categoria_nombre
+    "SELECT p.id, p.referencia, p.nombre, p.precio, p.precio_rebajado, p.descripcion, p.valoracion, p.categoria_id, p.stock, c.nombre AS categoria_nombre
      FROM productos p
      LEFT JOIN categorias c ON c.id = p.categoria_id
      ORDER BY p.id"
@@ -79,8 +79,20 @@ $mensajes_error = [
     'bd'     => 'No se pudo completar la operaciÃ³n en la base de datos.',
     'accion' => 'AcciÃ³n no reconocida.',
 ];
+$mensajes_stock_ok = [
+    'repuesto' => 'Stock repuesto correctamente.',
+];
+$mensajes_stock_error = [
+    'datos' => 'Indica una cantidad válida (entre 1 y 9999 unidades).',
+    'bd' => 'No se pudo reponer el stock en la base de datos.',
+    'producto_no_encontrado' => 'El producto indicado no existe.',
+];
 $ok = $_GET['ok'] ?? '';
 $error = $_GET['error'] ?? '';
+$stockOk = $_GET['stock_ok'] ?? '';
+$stockError = $_GET['stock_error'] ?? '';
+$stockProducto = isset($_GET['producto']) ? (string) $_GET['producto'] : '';
+$stockUnidades = isset($_GET['unidades']) ? (int) $_GET['unidades'] : 0;
 
 // Mensajes categorías
 $mensajes_cat_ok = [
@@ -226,6 +238,22 @@ $transiciones = [
         <?php if (isset($mensajes_error[$error])): ?>
             <div class="alert alert-danger alert-dismissible fade show" role="alert">
                 <i class="bi bi-exclamation-triangle-fill me-1"></i><?= htmlspecialchars($mensajes_error[$error]) ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+            </div>
+        <?php endif; ?>
+
+        <?php if (isset($mensajes_stock_ok[$stockOk])): ?>
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                <i class="bi bi-box-seam me-1"></i><?= htmlspecialchars($mensajes_stock_ok[$stockOk]) ?>
+                <?php if ($stockProducto !== '' && $stockUnidades > 0): ?>
+                    Se añadieron <?= $stockUnidades ?> unidades a <strong><?= htmlspecialchars($stockProducto) ?></strong>.
+                <?php endif; ?>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+            </div>
+        <?php endif; ?>
+        <?php if (isset($mensajes_stock_error[$stockError])): ?>
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i><?= htmlspecialchars($mensajes_stock_error[$stockError]) ?>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>
             </div>
         <?php endif; ?>
@@ -676,6 +704,13 @@ $transiciones = [
                    value="<?= htmlspecialchars($produedit['precio_rebajado'] ?? '', ENT_QUOTES) ?>">
             <br>
 
+            <label for="stock">Stock (unidades disponibles)</label>
+            <input class="form-control" type="number" step="1" min="0" max="999999" id="stock" name="stock"
+                   placeholder="0 = agotado" required
+                   value="<?= htmlspecialchars((string) ($produedit['stock'] ?? '0'), ENT_QUOTES) ?>">
+            <div class="form-text">Se reserva una unidad al crear el pedido y se devuelve si el pago falla o se cancela.</div>
+            <br>
+
             <label for="descripcion">Descripción</label>
             <textarea class="form-control" id="descripcion" name="descripcion"
                       placeholder="Incluye aquí la descripción."><?= htmlspecialchars($produedit['descripcion'] ?? '') ?></textarea>
@@ -707,6 +742,7 @@ $transiciones = [
                         <th scope="col">Precio</th>
                         <th scope="col">Rebajado</th>
                         <th scope="col">Valoración</th>
+                        <th scope="col">Stock</th>
                         <th scope="col">Acciones</th>
                     </tr>
                 </thead>
@@ -722,9 +758,30 @@ $transiciones = [
                             <td><?= $esta_rebajado ? number_format((float) $producto['precio_rebajado'], 2) . ' €' : '---' ?></td>
                             <td><?= number_format((float) $producto['valoracion'], 1) ?> / 5</td>
                             <td class="text-nowrap">
+                                <?php $stockProductoFila = (int) $producto['stock']; ?>
+                                <?php if ($stockProductoFila <= 0): ?>
+                                    <span class="badge bg-danger">Agotado</span>
+                                <?php elseif ($stockProductoFila <= 5): ?>
+                                    <span class="badge bg-warning text-dark"><?= $stockProductoFila ?> uds.</span>
+                                <?php else: ?>
+                                    <span class="badge bg-success"><?= $stockProductoFila ?> uds.</span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-nowrap">
                                 <a href="index.php?p=admin&edit=<?= (int) $producto['id'] ?><?= $pedidoSeleccionadoId > 0 ? '&pedido='.(int)$pedidoSeleccionadoId : '' ?><?= $editCat > 0 ? '&edit_cat='.(int)$editCat : '' ?>" class="link">Editar</a>
-                                |
-                                <form action="actions.php" method="POST" class="d-inline" onsubmit="return confirm('¿Seguro que quieres eliminar este producto? Esta acción no se puede deshacer.');">
+                                <br>
+                                <form action="actions.php" method="POST" class="d-inline-flex align-items-center gap-1 mt-1">
+                                    <input type="hidden" name="action" value="stock_replenish">
+                                    <input type="hidden" name="id" value="<?= (int) $producto['id'] ?>">
+                                    <input type="number" class="form-control form-control-sm" style="width: 72px;" name="cantidad"
+                                           min="1" max="9999" value="10" required
+                                           aria-label="Unidades a reponer de <?= htmlspecialchars($producto['nombre'], ENT_QUOTES) ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-success" title="Reponer stock">
+                                        <i class="bi bi-box-seam me-1"></i>Reponer
+                                    </button>
+                                </form>
+                                <br>
+                                <form action="actions.php" method="POST" class="d-inline mt-1" onsubmit="return confirm('¿Seguro que quieres eliminar este producto? Esta acción no se puede deshacer.');">
                                     <input type="hidden" name="action" value="product_delete">
                                     <input type="hidden" name="id" value="<?= (int) $producto['id'] ?>">
                                     <button type="submit" class="btn btn-link p-0 align-baseline text-danger">Eliminar</button>
@@ -733,7 +790,7 @@ $transiciones = [
                         </tr>
                     <?php endforeach; ?>
                     <?php if (empty($productos)): ?>
-                        <tr><td colspan="8" class="text-center text-muted py-4">Todavía no hay productos.</td></tr>
+                        <tr><td colspan="9" class="text-center text-muted py-4">Todavía no hay productos.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>

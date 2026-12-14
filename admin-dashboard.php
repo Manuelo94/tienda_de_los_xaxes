@@ -28,6 +28,8 @@ $condVentaNoCancelada = $condVenta . " AND p.estado <> 'cancelado'";
 $totalPedidos = (int) db_scalar($conexion, "SELECT COUNT(*) FROM pedidos");
 $totalUsuarios = (int) db_scalar($conexion, "SELECT COUNT(*) FROM usuarios WHERE rol='cliente'");
 $totalProductos = (int) db_scalar($conexion, "SELECT COUNT(*) FROM productos");
+$productosSinStock = (int) db_scalar($conexion, "SELECT COUNT(*) FROM productos WHERE stock <= 0");
+$productosStockBajo = (int) db_scalar($conexion, "SELECT COUNT(*) FROM productos WHERE stock > 0 AND stock <= 5");
 $totalCategorias = (int) db_scalar($conexion, "SELECT COUNT(*) FROM categorias");
 
 $ingresosTotales = (float) db_scalar($conexion, "SELECT COALESCE(SUM(p.total),0) FROM pedidos p WHERE $condVentaNoCancelada");
@@ -91,6 +93,9 @@ $ultimosPedidos = db_rows($conexion, "SELECT p.id, p.fecha, p.estado, p.pago_est
           <div class="small text-muted">Catálogo / clientes</div>
           <div class="fs-4 fw-bold"><?= $totalUsuarios ?> clientes</div>
           <div class="small text-muted"><?= $totalProductos ?> productos &middot; <?= $totalCategorias ?> categorías</div>
+          <div class="small <?= $productosSinStock > 0 ? 'text-danger fw-bold' : 'text-muted' ?>">
+            <i class="bi bi-box-seam me-1"></i><?= $productosSinStock ?> sin stock &middot; <?= $productosStockBajo ?> con stock bajo
+          </div>
         </div>
       </div>
     </div>

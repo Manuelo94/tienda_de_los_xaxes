@@ -26,6 +26,9 @@ endif;
 // 4. Preparar datos visuales
 $esta_rebajado = !is_null($item['precio_rebajado']) && $item['precio_rebajado'] > 0;
 $estrellas = round($item['valoracion'] ?? 5);
+$stockActual = (int) ($item['stock'] ?? 0);
+$sinStock = $stockActual <= 0;
+$stockBajo = !$sinStock && $stockActual <= 5;
 $foto = (!empty($item['imagen']) && file_exists('assets/productos/' . $item['imagen'])) 
         ? 'assets/productos/' . $item['imagen'] 
         : 'https://dummyimage.com/600x700/dee2e6/6c757d.jpg';
@@ -84,11 +87,26 @@ $foto = (!empty($item['imagen']) && file_exists('assets/productos/' . $item['ima
                     <?php endif; ?>
                 </div>
 
+                <!-- Disponibilidad (stock real en la base de datos) -->
+                <?php if ($sinStock): ?>
+                    <div class="alert alert-danger py-2 small mb-3" role="alert">
+                        <i class="bi bi-x-octagon-fill me-2"></i><strong>Agotado.</strong> Este producto no tiene unidades disponibles y no se puede comprar. Puedes consultar otros artículos del catálogo.
+                    </div>
+                <?php elseif ($stockBajo): ?>
+                    <div class="alert alert-warning py-2 small mb-3" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i>¡Últimas <?= $stockActual ?> unidades disponibles!
+                    </div>
+                <?php else: ?>
+                    <div class="small text-success mb-3">
+                        <i class="bi bi-check-circle-fill me-1"></i>Disponible: <?= $stockActual ?> unidades
+                    </div>
+                <?php endif; ?>
+
                 <!-- Descripción -->
                 <p class="lead fs-6 text-secondary mb-4"><?= nl2br(htmlspecialchars($item['descripcion'] ?? 'Sin descripción detallada.')) ?></p>
 
                 <!-- Bloque de compra -->
-                <div class="mb-4" id="product-container" data-id="<?= $item['id'] ?>">
+                <div class="mb-4" id="product-container" data-id="<?= $item['id'] ?>" data-stock="<?= $stockActual ?>">
                     <div class="row g-2 mb-3">
                         <div class="col-sm-6">
                             <label class="form-label small fw-bold text-uppercase">Talla / Modelo</label>
@@ -103,9 +121,15 @@ $foto = (!empty($item['imagen']) && file_exists('assets/productos/' . $item['ima
                     </div>
 
                     <div class="d-flex gap-2">
-                        <button id="btn-toggle-cart" class="btn btn-dark flex-shrink-0 flex-grow-1 py-2" type="button">
-                            <i class="bi bi-cart-fill me-1"></i> Añadir al carrito
-                        </button>
+                        <?php if ($sinStock): ?>
+                            <button id="btn-toggle-cart" class="btn btn-secondary flex-shrink-0 flex-grow-1 py-2" type="button" disabled>
+                                <i class="bi bi-x-octagon-fill me-1"></i> Sin stock
+                            </button>
+                        <?php else: ?>
+                            <button id="btn-toggle-cart" class="btn btn-dark flex-shrink-0 flex-grow-1 py-2" type="button">
+                                <i class="bi bi-cart-fill me-1"></i> Añadir al carrito
+                            </button>
+                        <?php endif; ?>
                         <a href="index.php" class="btn btn-outline-secondary py-2" title="Volver al catálogo">
                             <i class="bi bi-arrow-left"></i>
                         </a>

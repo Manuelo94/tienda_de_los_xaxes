@@ -11,11 +11,15 @@ $checkoutErrores = [
     'carrito_vacio' => 'Tu carrito está vacío. Añade productos antes de tramitar el pedido.',
     'carrito_invalido' => 'El carrito contiene datos no válidos. Revisa las cantidades.',
     'producto_no_existe' => 'Uno de los productos del carrito ya no existe. Revisa tu cesta.',
+    'sin_stock' => 'No hay unidades suficientes para tramitar el pedido. Revisa tu cesta y ajusta las cantidades.',
     'cupon' => 'El cupón introducido no es válido o ya no se puede aplicar. Revisa el código.',
     'servidor' => 'No se pudo iniciar el pago. Inténtalo de nuevo.'
 ];
 $checkoutError = $_GET['checkout_error'] ?? '';
 $checkoutMensaje = $checkoutErrores[$checkoutError] ?? '';
+if ($checkoutError === 'sin_stock' && isset($_GET['producto'])) {
+    $checkoutMensaje .= ' Producto afectado: ' . (string) $_GET['producto'] . '.';
+}
 ?>
 
 <section class="py-5 bg-light">
@@ -162,6 +166,7 @@ $checkoutMensaje = $checkoutErrores[$checkoutError] ?? '';
                 <div class="card border-0 shadow-sm p-4 bg-white sticky-top" style="top: 2rem;">
                     <h5 class="fw-bold mb-3 border-bottom pb-2">Artículos a Comprar</h5>
 
+                    <div id="checkout-stock-alert" class="alert alert-danger py-2 small d-none" role="alert"></div>
                     <ul class="list-group list-group-flush mb-3" id="checkout-items-list"></ul>
 
                     <div class="d-flex justify-content-between mb-2">
@@ -207,6 +212,24 @@ document.addEventListener("DOMContentLoaded", () => {
     const discountRow = document.getElementById("checkout-discount-row");
     const discountEl = document.getElementById("checkout-discount");
     const couponLabel = document.getElementById("checkout-coupon-label");
+    const stockAlert = document.getElementById("checkout-stock-alert");
+    const submitBtn = document.querySelector('#form-checkout button[type="submit"]');
+    const submitBloqueadoBase = submitBtn ? submitBtn.disabled : false;
+
+    function avisarStock(nombres) {
+        if (stockAlert) {
+            if (nombres.length > 0) {
+                stockAlert.textContent = "Sin stock suficiente: " + nombres.join(", ")
+                    + ". Vuelve al carrito para ajustar las cantidades antes de pagar.";
+                stockAlert.classList.remove("d-none");
+            } else {
+                stockAlert.classList.add("d-none");
+            }
+        }
+        if (submitBtn) {
+            submitBtn.disabled = submitBloqueadoBase || nombres.length > 0;
+        }
+    }
 
     let appliedCoupon = JSON.parse(localStorage.getItem("cupon_checkout") || "null");
     if (appliedCoupon && appliedCoupon.codigo) {
@@ -237,8 +260,10 @@ document.addEventListener("DOMContentLoaded", () => {
         if (carritoInput) carritoInput.value = JSON.stringify(carrito);
         const keys = Object.keys(carrito);
         let subtotal = 0;
+        const sinStock = [];
         if (keys.length === 0) {
             listContainer.innerHTML = '<li class="list-group-item px-0 text-muted small">No hay productos en el carrito.</li>';
+            avisarStock([]);
         } else {
             listContainer.innerHTML = '';
             keys.forEach(k => {
@@ -247,6 +272,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (!prod) return;
                 const cant = parseInt(carrito[k], 10) || 0;
                 if (cant <= 0) return;
+                const stock = parseInt(prod.stock ?? 0, 10);
+                if (stock <= 0 || cant > stock) {
+                    sinStock.push(`${prod.nombre} (${stock <= 0 ? 'agotado' : 'quedan ' + stock})`);
+                }
                 const sub = prod.precio * cant;
                 subtotal += sub;
 
@@ -256,12 +285,15 @@ document.addEventListener("DOMContentLoaded", () => {
                     <div>
                         <h6 class="my-0 small fw-bold">${prod.nombre}</h6>
                         <small class="text-muted">Talla: ${talla} × ${cant}</small>
+                        ${stock <= 0 ? '<div class="small text-danger fw-bold">Agotado</div>'
+                          : (cant > stock ? `<div class="small text-danger fw-bold">Solo quedan ${stock}</div>` : '')}
                     </div>
                     <span class="text-muted small fw-bold">${sub.toFixed(2)} €</span>
                 `;
                 listContainer.appendChild(li);
             });
         }
+        avisarStock(sinStock);
         subtotalEl.textContent = `${subtotal.toFixed(2)} €`;
         aplicarDescuentoLocal(subtotal);
     }
