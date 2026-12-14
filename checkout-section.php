@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Catálogo para mostrar resumen en checkout (el precio real se recalcula en servidor al confirmar)
 $res = $conexion->query("SELECT id, nombre, precio, precio_rebajado, imagen FROM productos");
 $catalogo = [];

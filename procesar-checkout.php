@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Procesa el checkout: valida datos/carrito, recalcula importes desde BD y guarda pedido + líneas.
 session_start();
 require_once 'conexion.php';
