@@ -11,6 +11,7 @@ $checkoutErrores = [
     'carrito_vacio' => 'Tu carrito está vacío. Añade productos antes de tramitar el pedido.',
     'carrito_invalido' => 'El carrito contiene datos no válidos. Revisa las cantidades.',
     'producto_no_existe' => 'Uno de los productos del carrito ya no existe. Revisa tu cesta.',
+    'cupon' => 'El cupón introducido no es válido o ya no se puede aplicar. Revisa el código.',
     'servidor' => 'No se pudo iniciar el pago. Inténtalo de nuevo.'
 ];
 $checkoutError = $_GET['checkout_error'] ?? '';
@@ -57,6 +58,7 @@ $checkoutMensaje = $checkoutErrores[$checkoutError] ?? '';
             <div class="col-lg-8 mb-4">
                 <form id="form-checkout" action="procesar-checkout.php" method="POST" class="needs-validation" novalidate>
                     <input type="hidden" name="carrito_json" id="carrito_json" value="">
+                    <input type="hidden" name="codigo_cupon" id="codigo_cupon" value="">
 
                     <div class="card border-0 shadow-sm p-4 mb-4 bg-white">
                         <h5 class="fw-bold mb-3 border-bottom pb-2"><i class="bi bi-truck me-2"></i>Dirección de Envío</h5>
@@ -97,6 +99,23 @@ $checkoutMensaje = $checkoutErrores[$checkoutError] ?? '';
                                 <div class="invalid-feedback">Introduce un teléfono de contacto válido.</div>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm p-4 mb-4 bg-white">
+                        <h5 class="fw-bold mb-3 border-bottom pb-2"><i class="bi bi-ticket-perforated me-2"></i>Cupón de descuento</h5>
+                        <p class="small text-muted mb-3">Si tienes un cupón, aplícalo aquí. La validez y el descuento se confirman en el servidor al tramitar el pedido.</p>
+                        <div class="row g-2 align-items-start">
+                            <div class="col-sm-8">
+                                <label class="form-label small fw-bold" for="cupon-input">Código de cupón</label>
+                                <input type="text" class="form-control" id="cupon-input" placeholder="Ej: XAXES10" maxlength="50" autocomplete="off">
+                            </div>
+                            <div class="col-sm-4 d-grid">
+                                <label class="form-label small fw-bold d-none d-sm-block">&nbsp;</label>
+                                <button type="button" class="btn btn-outline-dark" id="btn-aplicar-cupon">Aplicar cupón</button>
+                            </div>
+                        </div>
+                        <div id="cupon-feedback" class="small mt-2 text-muted">Puedes probar códigos como <code>XAXES10</code> o <code>ENVIOFREE</code> (si están activos).</div>
+                        <button type="button" class="btn btn-link btn-sm px-0 mt-1 d-none" id="btn-quitar-cupon">Quitar cupón</button>
                     </div>
 
                     <div class="card border-0 shadow-sm p-4 mb-4 bg-white">
@@ -149,6 +168,10 @@ $checkoutMensaje = $checkoutErrores[$checkoutError] ?? '';
                         <span class="text-muted">Subtotal</span>
                         <span class="fw-bold" id="checkout-subtotal">0.00 €</span>
                     </div>
+                    <div class="d-flex justify-content-between mb-2 text-success" id="checkout-discount-row" style="display:none !important;">
+                        <span>Descuento cupón <span class="small" id="checkout-coupon-label"></span></span>
+                        <span class="fw-bold" id="checkout-discount">-0.00 €</span>
+                    </div>
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted">Gastos de Envío</span>
                         <span class="text-success fw-bold">Gratis</span>
@@ -176,46 +199,180 @@ document.addEventListener("DOMContentLoaded", () => {
     const subtotalEl = document.getElementById("checkout-subtotal");
     const totalEl = document.getElementById("checkout-total");
     const carritoInput = document.getElementById("carrito_json");
+    const cuponInput = document.getElementById("cupon-input");
+    const cuponHidden = document.getElementById("codigo_cupon");
+    const btnAplicar = document.getElementById("btn-aplicar-cupon");
+    const btnQuitar = document.getElementById("btn-quitar-cupon");
+    const cuponFeedback = document.getElementById("cupon-feedback");
+    const discountRow = document.getElementById("checkout-discount-row");
+    const discountEl = document.getElementById("checkout-discount");
+    const couponLabel = document.getElementById("checkout-coupon-label");
 
-    const carrito = JSON.parse(localStorage.getItem("carrito_map")) || {};
-    if (carritoInput) carritoInput.value = JSON.stringify(carrito);
-    const keys = Object.keys(carrito);
+    let appliedCoupon = JSON.parse(localStorage.getItem("cupon_checkout") || "null");
+    if (appliedCoupon && appliedCoupon.codigo) {
+        cuponInput.value = appliedCoupon.codigo;
+        cuponHidden.value = appliedCoupon.codigo;
+    }
 
-    let total = 0;
-    if (keys.length === 0) {
-        listContainer.innerHTML = '<li class="list-group-item px-0 text-muted small">No hay productos en el carrito.</li>';
-    } else {
-        listContainer.innerHTML = '';
-        keys.forEach(k => {
-            const [id, talla] = k.split("-");
+    function getCarrito() {
+        return JSON.parse(localStorage.getItem("carrito_map")) || {};
+    }
+
+    function calcularSubtotal() {
+        const carrito = getCarrito();
+        let total = 0;
+        Object.keys(carrito).forEach(k => {
+            const [id] = k.split("-");
             const prod = (window.CATALOGO_PRODUCTOS || {})[id];
             if (!prod) return;
             const cant = parseInt(carrito[k], 10) || 0;
             if (cant <= 0) return;
-            const sub = prod.precio * cant;
-            total += sub;
-
-            const li = document.createElement("li");
-            li.className = "list-group-item d-flex justify-content-between lh-sm px-0 bg-transparent";
-            li.innerHTML = `
-                <div>
-                    <h6 class="my-0 small fw-bold">${prod.nombre}</h6>
-                    <small class="text-muted">Talla: ${talla} × ${cant}</small>
-                </div>
-                <span class="text-muted small fw-bold">${sub.toFixed(2)} €</span>
-            `;
-            listContainer.appendChild(li);
+            total += prod.precio * cant;
         });
+        return Math.round(total * 100) / 100;
     }
 
-    subtotalEl.textContent = `${total.toFixed(2)} €`;
-    totalEl.textContent = `${total.toFixed(2)} €`;
+    function renderCarrito() {
+        const carrito = getCarrito();
+        if (carritoInput) carritoInput.value = JSON.stringify(carrito);
+        const keys = Object.keys(carrito);
+        let subtotal = 0;
+        if (keys.length === 0) {
+            listContainer.innerHTML = '<li class="list-group-item px-0 text-muted small">No hay productos en el carrito.</li>';
+        } else {
+            listContainer.innerHTML = '';
+            keys.forEach(k => {
+                const [id, talla] = k.split("-");
+                const prod = (window.CATALOGO_PRODUCTOS || {})[id];
+                if (!prod) return;
+                const cant = parseInt(carrito[k], 10) || 0;
+                if (cant <= 0) return;
+                const sub = prod.precio * cant;
+                subtotal += sub;
+
+                const li = document.createElement("li");
+                li.className = "list-group-item d-flex justify-content-between lh-sm px-0 bg-transparent";
+                li.innerHTML = `
+                    <div>
+                        <h6 class="my-0 small fw-bold">${prod.nombre}</h6>
+                        <small class="text-muted">Talla: ${talla} × ${cant}</small>
+                    </div>
+                    <span class="text-muted small fw-bold">${sub.toFixed(2)} €</span>
+                `;
+                listContainer.appendChild(li);
+            });
+        }
+        subtotalEl.textContent = `${subtotal.toFixed(2)} €`;
+        aplicarDescuentoLocal(subtotal);
+    }
+
+    function aplicarDescuentoLocal(subtotal) {
+        let descuento = 0;
+        let codigo = (cuponHidden.value || '').trim().toUpperCase();
+        if (appliedCoupon && appliedCoupon.ok && appliedCoupon.codigo === codigo) {
+            // Recalcular solo de forma orientativa en cliente; servidor manda.
+            // Usamos info guardada si coincide el código; si no, limpiamos visual.
+            if (appliedCoupon.tipo === 'porcentaje') descuento = subtotal * (parseFloat(appliedCoupon.valor) / 100);
+            else descuento = parseFloat(appliedCoupon.valor || 0);
+            descuento = Math.min(subtotal, Math.max(0, Math.round(descuento * 100) / 100));
+        } else if (codigo) {
+            // hay código pero no validado en esta sesión: mostrar sin descuento hasta validar
+            descuento = 0;
+        }
+        const total = Math.max(0, Math.round((subtotal - descuento) * 100) / 100);
+        if (descuento > 0 && codigo) {
+            discountRow.style.setProperty('display', 'flex', 'important');
+            discountEl.textContent = `-${descuento.toFixed(2)} €`;
+            couponLabel.textContent = `(${codigo})`;
+            btnQuitar.classList.remove('d-none');
+        } else {
+            discountRow.style.setProperty('display', 'none', 'important');
+            discountEl.textContent = '-0.00 €';
+            couponLabel.textContent = '';
+            if (!codigo) btnQuitar.classList.add('d-none');
+        }
+        totalEl.textContent = `${total.toFixed(2)} €`;
+        return {subtotal, descuento, total};
+    }
+
+    async function validarCuponServidor() {
+        const codigo = (cuponInput.value || '').trim().toUpperCase();
+        const subtotal = calcularSubtotal();
+        if (!codigo) {
+            appliedCoupon = null;
+            cuponHidden.value = '';
+            localStorage.removeItem('cupon_checkout');
+            cuponFeedback.className = 'small mt-2 text-muted';
+            cuponFeedback.textContent = 'Introduce un código de cupón para aplicarlo.';
+            renderCarrito();
+            return;
+        }
+        btnAplicar.disabled = true;
+        btnAplicar.textContent = 'Validando...';
+        try {
+            const body = new URLSearchParams();
+            body.append('codigo', codigo);
+            body.append('subtotal', subtotal.toFixed(2));
+            const res = await fetch('validar-cupon.php', { method: 'POST', headers: {'Content-Type':'application/x-www-form-urlencoded'}, body: body.toString() });
+            const data = await res.json();
+            if (data.ok) {
+                appliedCoupon = { ok: true, codigo: data.codigo, tipo: data.tipo, valor: data.valor, descuento: data.descuento };
+                cuponHidden.value = data.codigo;
+                localStorage.setItem('cupon_checkout', JSON.stringify(appliedCoupon));
+                cuponFeedback.className = 'small mt-2 text-success';
+                cuponFeedback.textContent = data.mensaje + ` (-${Number(data.descuento).toFixed(2)} €)`;
+                btnQuitar.classList.remove('d-none');
+            } else {
+                appliedCoupon = null;
+                cuponHidden.value = '';
+                localStorage.removeItem('cupon_checkout');
+                cuponFeedback.className = 'small mt-2 text-danger';
+                cuponFeedback.textContent = data.mensaje || 'El cupón no es válido.';
+                btnQuitar.classList.remove('d-none');
+            }
+        } catch (e) {
+            cuponFeedback.className = 'small mt-2 text-danger';
+            cuponFeedback.textContent = 'No se pudo validar el cupón en este momento. Puedes intentarlo de nuevo o continuar sin él (se validará en el servidor).';
+            // mantener código escrito para que se envíe y el servidor decida
+            cuponHidden.value = codigo;
+            appliedCoupon = { ok: false, codigo: codigo };
+            localStorage.setItem('cupon_checkout', JSON.stringify(appliedCoupon));
+            btnQuitar.classList.remove('d-none');
+        } finally {
+            btnAplicar.disabled = false;
+            btnAplicar.textContent = 'Aplicar cupón';
+            renderCarrito();
+        }
+    }
+
+    btnAplicar.addEventListener('click', validarCuponServidor);
+    cuponInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); validarCuponServidor(); } });
+    btnQuitar.addEventListener('click', () => {
+        cuponInput.value = '';
+        cuponHidden.value = '';
+        appliedCoupon = null;
+        localStorage.removeItem('cupon_checkout');
+        cuponFeedback.className = 'small mt-2 text-muted';
+        cuponFeedback.textContent = 'Cupón eliminado.';
+        btnQuitar.classList.add('d-none');
+        renderCarrito();
+    });
+
+    // Si había cupón guardado, revalidar contra subtotal actual
+    renderCarrito();
+    if (appliedCoupon && appliedCoupon.codigo) {
+        validarCuponServidor();
+    }
 
     const form = document.getElementById("form-checkout");
     form.addEventListener("submit", (e) => {
-        const carritoActual = JSON.parse(localStorage.getItem("carrito_map")) || {};
+        const carritoActual = getCarrito();
         const carritoKeys = Object.keys(carritoActual);
         if (carritoInput) carritoInput.value = JSON.stringify(carritoActual);
+        // Si el usuario escribió un código pero no pulsó aplicar, lo enviamos igualmente (servidor valida)
+        const typed = (cuponInput.value || '').trim().toUpperCase();
+        if (typed && !cuponHidden.value) cuponHidden.value = typed;
+        if (!typed) cuponHidden.value = '';
 
         if (carritoKeys.length === 0) {
             e.preventDefault();

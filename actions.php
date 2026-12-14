@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 // Controlador de acciones del panel de administración.
 // Recibe los formularios por POST, ejecuta la operación en la base de datos
 // y redirige al panel (patrón POST/Redirect/GET).
@@ -63,6 +63,13 @@ function categoria_existe(mysqli $conexion, int $categoriaId): bool
     $ok = (bool) $stmt->get_result()->fetch_assoc();
     $stmt->close();
     return $ok;
+}
+
+function normalizar_codigo_cupon(string $codigo): string
+{
+    $codigo = strtoupper(trim($codigo));
+    $codigo = preg_replace('/[^A-Z0-9_-]/', '', $codigo);
+    return substr((string) $codigo, 0, 50);
 }
 
 requiere_admin();
@@ -203,7 +210,6 @@ switch ($action) {
         $totalProductos = (int) ($rowCount['total'] ?? 0);
 
         if ($totalProductos > 0) {
-            // Control explícito: no se elimina una categoría que todavía contiene productos.
             volver_al_panel('cat_error', 'tiene_productos', ['cat_total' => $totalProductos, 'cat_id' => $id]);
         }
 
@@ -237,16 +243,94 @@ switch ($action) {
         $stmt->close();
         volver_al_panel('cat_ok', 'desasignada', ['cat_id' => $id, 'cat_total' => $afectados]);
 
+    case 'coupon_save':
+        $id = (int) ($_POST['id'] ?? 0);
+        $codigo = normalizar_codigo_cupon((string) ($_POST['codigo'] ?? ''));
+        $tipo = (string) ($_POST['tipo'] ?? 'porcentaje');
+        $valor = (float) ($_POST['valor'] ?? 0);
+        $minimo = (float) ($_POST['minimo_compra'] ?? 0);
+        $fechaInicio = trim((string) ($_POST['fecha_inicio'] ?? ''));
+        $fechaFin = trim((string) ($_POST['fecha_fin'] ?? ''));
+        $usosMaximosRaw = trim((string) ($_POST['usos_maximos'] ?? ''));
+        $activo = isset($_POST['activo']) ? 1 : 0;
+
+        $tiposPermitidos = ['porcentaje', 'fijo'];
+        if ($codigo === '' || !in_array($tipo, $tiposPermitidos, true) || $valor <= 0 || $minimo < 0) {
+            volver_al_panel('coupon_error', 'datos', $id > 0 ? ['edit_coupon' => $id] : []);
+        }
+        if ($tipo === 'porcentaje' && $valor > 100) {
+            volver_al_panel('coupon_error', 'datos', $id > 0 ? ['edit_coupon' => $id] : []);
+        }
+        $fechaInicioDb = $fechaInicio !== '' ? $fechaInicio : null;
+        $fechaFinDb = $fechaFin !== '' ? $fechaFin : null;
+        if ($fechaInicioDb && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaInicioDb)) $fechaInicioDb = null;
+        if ($fechaFinDb && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaFinDb)) $fechaFinDb = null;
+        if ($fechaInicioDb && $fechaFinDb && $fechaFinDb < $fechaInicioDb) {
+            volver_al_panel('coupon_error', 'fechas', $id > 0 ? ['edit_coupon' => $id] : []);
+        }
+        $usosMaximos = null;
+        if ($usosMaximosRaw !== '') {
+            $usosMaximos = (int) $usosMaximosRaw;
+            if ($usosMaximos < 1) {
+                volver_al_panel('coupon_error', 'datos', $id > 0 ? ['edit_coupon' => $id] : []);
+            }
+        }
+
+        if ($id > 0) {
+            $stmt = $conexion->prepare("UPDATE cupones SET codigo=?, tipo=?, valor=?, minimo_compra=?, fecha_inicio=?, fecha_fin=?, usos_maximos=?, activo=? WHERE id=?");
+            if (!$stmt) volver_al_panel('coupon_error', 'bd', ['edit_coupon' => $id]);
+            $stmt->bind_param('ssddsssii', $codigo, $tipo, $valor, $minimo, $fechaInicioDb, $fechaFinDb, $usosMaximos, $activo, $id);
+            if (!$stmt->execute()) {
+                $err = ($conexion->errno === 1062) ? 'duplicado' : 'bd';
+                $stmt->close();
+                volver_al_panel('coupon_error', $err, ['edit_coupon' => $id]);
+            }
+            $stmt->close();
+            volver_al_panel('coupon_ok', 'actualizado', ['edit_coupon' => $id]);
+        }
+
+        $stmt = $conexion->prepare("INSERT INTO cupones (codigo,tipo,valor,minimo_compra,fecha_inicio,fecha_fin,usos_maximos,activo) VALUES (?,?,?,?,?,?,?,?)");
+        if (!$stmt) volver_al_panel('coupon_error', 'bd');
+        $stmt->bind_param('ssddsssi', $codigo, $tipo, $valor, $minimo, $fechaInicioDb, $fechaFinDb, $usosMaximos, $activo);
+        if (!$stmt->execute()) {
+            $err = ($conexion->errno === 1062) ? 'duplicado' : 'bd';
+            $stmt->close();
+            volver_al_panel('coupon_error', $err);
+        }
+        $stmt->close();
+        volver_al_panel('coupon_ok', 'creado');
+
+    case 'coupon_toggle':
+        $id = (int) ($_POST['id'] ?? 0);
+        if ($id <= 0) volver_al_panel('coupon_error', 'datos');
+        $stmt = $conexion->prepare("UPDATE cupones SET activo = IF(activo=1,0,1) WHERE id=?");
+        if (!$stmt) volver_al_panel('coupon_error', 'bd');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $stmt->close();
+        volver_al_panel('coupon_ok', 'actualizado');
+
+    case 'coupon_delete':
+        $id = (int) ($_POST['id'] ?? 0);
+        if ($id <= 0) volver_al_panel('coupon_error', 'datos');
+        $stmt = $conexion->prepare("DELETE FROM cupones WHERE id=?");
+        if (!$stmt) volver_al_panel('coupon_error', 'bd');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $stmt->close();
+        volver_al_panel('coupon_ok', 'eliminado');
+
     case 'order_status_update':
         $pedidoId = (int) ($_POST['pedido_id'] ?? 0);
         $nuevoEstado = trim((string) ($_POST['estado'] ?? ''));
-        $estadosPermitidos = ['pendiente', 'confirmado', 'enviado', 'entregado', 'cancelado'];
+        $estadosPermitidos = ['pendiente_pago', 'confirmado', 'enviado', 'entregado', 'cancelado', 'pago_error'];
         $transiciones = [
-            'pendiente'  => ['confirmado', 'cancelado'],
-            'confirmado' => ['enviado', 'cancelado'],
-            'enviado'    => ['entregado'],
-            'entregado'  => [],
-            'cancelado'  => [],
+            'pendiente_pago' => ['confirmado', 'cancelado', 'pago_error'],
+            'confirmado'     => ['enviado', 'cancelado'],
+            'enviado'        => ['entregado'],
+            'entregado'      => [],
+            'cancelado'      => [],
+            'pago_error'     => ['cancelado'],
         ];
 
         if ($pedidoId <= 0 || !in_array($nuevoEstado, $estadosPermitidos, true)) {

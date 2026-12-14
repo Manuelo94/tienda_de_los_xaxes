@@ -1,8 +1,9 @@
 <?php
-// Procesa el checkout: valida datos/carrito, recalcula importes desde BD, crea pedido pendiente de pago
-// y redirige a una pasarela simulada en modo pruebas.
+// Procesa el checkout: valida datos/carrito, recalcula importes desde BD, aplica cupón (servidor),
+// crea pedido pendiente de pago y redirige a una pasarela simulada en modo pruebas.
 session_start();
 require_once 'conexion.php';
+require_once 'coupon-helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: index.php?p=checkout');
@@ -29,6 +30,7 @@ $ciudad = trim((string) ($_POST['ciudad'] ?? ''));
 $telefono = trim((string) ($_POST['telefono'] ?? ''));
 $metodoPago = (string) ($_POST['metodo_pago'] ?? 'tarjeta');
 $carritoJson = (string) ($_POST['carrito_json'] ?? '');
+$codigoCupon = cupon_normalizar_codigo((string) ($_POST['codigo_cupon'] ?? ''));
 
 $metodosPermitidos = ['tarjeta', 'bizum', 'paypal'];
 if (!in_array($metodoPago, $metodosPermitidos, true)) {
@@ -112,7 +114,7 @@ while ($row = $resProd->fetch_assoc()) {
 $stmtProd->close();
 
 $lineas = [];
-$total = 0.0;
+$subtotalPedido = 0.0;
 foreach ($items as $item) {
     $pid = (int) $item['producto_id'];
     if (!isset($productosDb[$pid])) {
@@ -124,7 +126,7 @@ foreach ($items as $item) {
         : (float) $p['precio'];
     $cantidad = (int) $item['cantidad'];
     $subtotal = round($precioUnitario * $cantidad, 2);
-    $total += $subtotal;
+    $subtotalPedido += $subtotal;
     $lineas[] = [
         'producto_id' => $pid,
         'nombre_producto' => (string) $p['nombre'],
@@ -134,9 +136,25 @@ foreach ($items as $item) {
         'subtotal' => $subtotal,
     ];
 }
-$total = round($total, 2);
-if ($total <= 0 || empty($lineas)) {
+$subtotalPedido = round($subtotalPedido, 2);
+if ($subtotalPedido <= 0 || empty($lineas)) {
     checkout_error('carrito_vacio');
+}
+
+// Cupón (validación server-side). Si viene código, debe ser válido.
+$descuentoCupon = 0.0;
+$cuponCodigoAplicado = null;
+if ($codigoCupon !== '') {
+    $cuponRes = cupon_validar_y_calcular($conexion, $codigoCupon, $subtotalPedido);
+    if (!$cuponRes['ok']) {
+        checkout_error('cupon');
+    }
+    $descuentoCupon = (float) $cuponRes['descuento'];
+    $cuponCodigoAplicado = $cuponRes['codigo'];
+}
+$total = round(max(0, $subtotalPedido - $descuentoCupon), 2);
+if ($total <= 0 && $subtotalPedido > 0) {
+    $total = 0.00; // cupón 100%: permitido
 }
 
 $conexion->begin_transaction();
@@ -147,13 +165,13 @@ try {
     $pagoMensaje = 'Pedido creado. Pendiente de confirmación en pasarela (sandbox).';
 
     $stmtPedido = $conexion->prepare("INSERT INTO pedidos
-        (cliente_id, estado, metodo_pago, pago_estado, pago_referencia, pago_mensaje, nombre_envio, apellidos_envio, email_envio, direccion_envio, cp_envio, ciudad_envio, telefono_envio, total)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        (cliente_id, estado, metodo_pago, pago_estado, pago_referencia, pago_mensaje, nombre_envio, apellidos_envio, email_envio, direccion_envio, cp_envio, ciudad_envio, telefono_envio, subtotal_pedido, descuento_cupon, cupon_codigo, total)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     if (!$stmtPedido) {
         throw new Exception('prepare_pedido');
     }
     $stmtPedido->bind_param(
-        'issssssssssssd',
+        'issssssssssssddsd',
         $clienteId,
         $estado,
         $metodoPago,
@@ -167,6 +185,9 @@ try {
         $cp,
         $ciudad,
         $telefono,
+        $subtotalPedido,
+        $descuentoCupon,
+        $cuponCodigoAplicado,
         $total
     );
     if (!$stmtPedido->execute()) {

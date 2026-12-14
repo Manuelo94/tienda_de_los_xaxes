@@ -21,7 +21,7 @@ if ($pedidoId <= 0 || $resultado === '' || $ref === '' || $firma === '') {
     exit;
 }
 
-$stmt = $conexion->prepare("SELECT id, cliente_id, estado, total, pago_estado, pago_referencia FROM pedidos WHERE id = ? AND cliente_id = ? LIMIT 1");
+$stmt = $conexion->prepare("SELECT id, cliente_id, estado, total, pago_estado, pago_referencia, cupon_codigo FROM pedidos WHERE id = ? AND cliente_id = ? LIMIT 1");
 if (!$stmt) {
     header('Location: index.php?p=pago-resultado&pedido=' . $pedidoId . '&estado=error&motivo=servidor');
     exit;
@@ -76,14 +76,38 @@ if ($resultado === 'success') {
     $redirectEstado = 'error';
 }
 
-$upd = $conexion->prepare("UPDATE pedidos SET pago_estado = ?, estado = ?, pago_mensaje = ? WHERE id = ? AND cliente_id = ? AND pago_estado = 'pendiente'");
-if (!$upd) {
+$conexion->begin_transaction();
+try {
+    $upd = $conexion->prepare("UPDATE pedidos SET pago_estado = ?, estado = ?, pago_mensaje = ? WHERE id = ? AND cliente_id = ? AND pago_estado = 'pendiente' AND estado = 'pendiente_pago'");
+    if (!$upd) {
+        throw new Exception('prepare');
+    }
+    $upd->bind_param('sssii', $nuevoPagoEstado, $nuevoEstadoPedido, $mensaje, $pedidoId, $clienteId);
+    if (!$upd->execute()) {
+        throw new Exception('exec');
+    }
+    $afectadas = $upd->affected_rows;
+    $upd->close();
+
+    // Incrementar uso de cupón solo cuando el pago pasa a pagado y el pedido se actualiza realmente.
+    if ($afectadas > 0 && $nuevoPagoEstado === 'pagado' && !empty($pedido['cupon_codigo'])) {
+        $codigoCupon = (string) $pedido['cupon_codigo'];
+        // Cuenta el uso del cupón asociado al pedido (ya validado en checkout).
+        // Se respeta usos_maximos para evitar sobreconteo en carreras.
+        $stmtUso = $conexion->prepare("UPDATE cupones SET usos_actuales = usos_actuales + 1 WHERE codigo = ? AND (usos_maximos IS NULL OR usos_actuales < usos_maximos)");
+        if ($stmtUso) {
+            $stmtUso->bind_param('s', $codigoCupon);
+            $stmtUso->execute();
+            $stmtUso->close();
+        }
+    }
+
+    $conexion->commit();
+} catch (Throwable $e) {
+    $conexion->rollback();
     header('Location: index.php?p=pago-resultado&pedido=' . $pedidoId . '&estado=error&motivo=servidor');
     exit;
 }
-$upd->bind_param('sssii', $nuevoPagoEstado, $nuevoEstadoPedido, $mensaje, $pedidoId, $clienteId);
-$upd->execute();
-$upd->close();
 
 header('Location: index.php?p=pago-resultado&pedido=' . $pedidoId . '&estado=' . $redirectEstado);
 exit;

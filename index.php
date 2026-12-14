@@ -216,7 +216,10 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                     echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Nº pedido</div><div class="fw-bold fs-5">#' . (int)$pedidoResumen['id'] . '</div></div></div>';
                     echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Estado pedido</div><div class="fw-bold">' . htmlspecialchars((string)$pedidoResumen['estado']) . '</div></div></div>';
                     echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Estado pago</div><div class="fw-bold">' . htmlspecialchars((string)$pedidoResumen['pago_estado']) . '</div></div></div>';
-                    echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Total</div><div class="fw-bold fs-5 text-danger">' . number_format((float)$pedidoResumen['total'], 2) . ' €</div></div></div>';
+                                        $subtotalMostrar = (float)($pedidoResumen['subtotal_pedido'] ?? $pedidoResumen['total']);
+                    $descuentoMostrar = (float)($pedidoResumen['descuento_cupon'] ?? 0);
+                    $cuponMostrar = trim((string)($pedidoResumen['cupon_codigo'] ?? ''));
+                    echo '      <div class="col-md-3"><div class="border rounded p-3 h-100"><div class="small text-muted">Total</div><div class="fw-bold fs-5 text-danger">' . number_format((float)$pedidoResumen['total'], 2) . ' €</div>' . ($descuentoMostrar > 0 ? '<div class="small text-success">Cupón ' . htmlspecialchars($cuponMostrar) . ': -' . number_format($descuentoMostrar, 2) . ' €</div>' : ($cuponMostrar !== '' ? '<div class="small text-muted">Cupón: ' . htmlspecialchars($cuponMostrar) . '</div>' : '')) . '<div class="small text-muted">Subtotal: ' . number_format($subtotalMostrar, 2) . ' €</div></div></div>';
                     echo '    </div>';
                     echo '    <div class="mb-3 small text-muted">Cliente: ' . htmlspecialchars($pedidoResumen['cliente_email'] ?? '') . ' | Método de pago: ' . htmlspecialchars((string)$pedidoResumen['metodo_pago']) . '</div>';
                     echo '    <div class="table-responsive">';
@@ -434,6 +437,7 @@ $pagina = isset($_GET['p']) ? $_GET['p'] : null;
                 const pagoOk = (p === "pago-resultado" && (estado === "success" || estado === "pagado"));
                 if (pagoOk) {
                     localStorage.removeItem("carrito_map");
+                    localStorage.removeItem("cupon_checkout");
                     const badge = document.getElementById("cart-count");
                     if (badge) badge.textContent = "0";
                 }
